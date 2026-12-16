@@ -3,7 +3,11 @@ import {
   connectorProgramRoles,
   type ConnectorProgramRole
 } from '../../shared/pegolotti-connector-program'
-import { isConnectorReadPath } from './connector-portal-route-policy'
+import {
+  isConnectorReadPath,
+  isConnectorSideEffectPath,
+  isConnectorSignInPath
+} from './connector-portal-route-policy'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { isPrestaShopCategoryPath } from '../../shared/pegolotti-connector-routes'
 import {
@@ -107,7 +111,12 @@ export function connectorProgramReadUrl(
     prestaShopProductPath(url.href, manifest.origin) &&
     isConnectorReadPath(url.pathname.slice(0, url.pathname.lastIndexOf('/') + 1))
   )
-  if (!checkout && !nativeProduct && !isConnectorReadPath(url.pathname)) {
+  // A delivered program reads any GET address it declares; only sign-in, write and validation names stay closed.
+  if (
+    !checkout &&
+    !nativeProduct &&
+    (isConnectorSignInPath(url.pathname) || isConnectorSideEffectPath(url.pathname))
+  ) {
     return null
   }
   const parameters = [...url.searchParams]

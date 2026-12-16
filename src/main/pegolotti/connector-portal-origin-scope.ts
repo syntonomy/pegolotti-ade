@@ -98,12 +98,29 @@ export function recordConnectorObservedPage(
   }
 }
 
-export function connectorEvidenceTarget(primary: string, target: string) {
-  if (target.startsWith('/')) {
-    return { origin: primary, path: target, key: target }
-  }
-  const url = connectorSiteUrl(target, primary)
-  return url && { origin: url.origin, path: url.pathname, key: connectorPathKey(primary, url) }
+/** Where a read target points: a path of the primary origin, or an absolute address of the site or of a host it references. */
+export function connectorEvidenceTarget(
+  primary: string,
+  target: string,
+  referenced?: (origin: string) => boolean
+) {
+  const foreign = target.startsWith('/') ? null : URL.parse(target)
+  const url =
+    connectorSiteUrl(target, primary) ??
+    (foreign?.protocol === 'https:' &&
+    !foreign.username &&
+    !foreign.password &&
+    referenced?.(foreign.origin)
+      ? foreign
+      : null)
+  return (
+    url && {
+      origin: url.origin,
+      path: url.pathname,
+      search: url.search,
+      key: connectorPathKey(primary, url)
+    }
+  )
 }
 
 /** Pages of another origin answer with absolute addresses; linkedSites lists the site's other origins a page links to. */

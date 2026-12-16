@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isAbortedNavigationError } from '../browser/agent-browser/commands/agent-browser-navigation-settle'
-import { isConnectorSignInPath, isConnectorWritePath } from './connector-portal-route-policy'
+import { isConnectorSideEffectPath, isConnectorSignInPath } from './connector-portal-route-policy'
 import { SupplierLoginIdentity } from './supplier-login-identity'
 import { settleSupplierPortalLoad } from './supplier-portal-automatic-login'
 import type { SupplierPortalLogin } from './supplier-portal-browser-policy'
@@ -56,7 +56,7 @@ export async function followSupplierSignIn(
     !target ||
     target.hash ||
     !mayNavigateSupplierPortal(ports, target.href) ||
-    isConnectorWritePath(target.pathname) ||
+    isConnectorSideEffectPath(target.pathname) ||
     supplierPortalSignOutPath.test(target.pathname) ||
     target.searchParams.has(supplierPortalSignOutQuery)
   ) {

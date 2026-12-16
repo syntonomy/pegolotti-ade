@@ -1,6 +1,15 @@
 import { z } from 'zod'
 
-const observedPath = z.string().min(1).max(512)
+const observedPath = z.string().min(1).max(2048)
+const reponses = z
+  .string()
+  .trim()
+  .min(2)
+  .max(120)
+  .describe(
+    'Text of a host or path (e.g. "cart", "graphql", "/api/orders"): the network exchanges whose address contains it are reported first, with their full bounded bodies.'
+  )
+  .optional()
 export const connectorCartReviewInput = z.strictObject({
   classification: z.enum(['absent', 'envoi-direct']),
   sources: z.array(observedPath).min(1).max(8),
@@ -29,18 +38,23 @@ export const connectorPortalToolInput = z
         z
           .strictObject({ page: observedPath })
           .describe(
-            'Opens the owner’s sign-in window on this observed page of the supplier’s site (loginPage of a needs-login result). Only when the page asks for credentials or a challenge.'
+            'Opens the owner’s sign-in window on this page of the supplier’s site (loginPage of a needs-login result). Only when the page asks for credentials or a challenge.'
           )
       ])
       .optional(),
     pageRendue: z
       .discriminatedUnion('action', [
-        z.strictObject({ action: z.literal('ouvrir'), chemin: observedPath }),
-        z.strictObject({ action: z.literal('suivre'), reference: z.string().min(1).max(128) }),
+        z.strictObject({ action: z.literal('ouvrir'), chemin: observedPath, reponses }),
+        z.strictObject({
+          action: z.literal('suivre'),
+          reference: z.string().min(1).max(128),
+          reponses
+        }),
         z.strictObject({
           action: z.literal('rechercher'),
           reference: z.string().min(1).max(128),
-          texte: z.string().min(1).max(200)
+          texte: z.string().min(1).max(200),
+          reponses
         })
       ])
       .optional(),
@@ -50,7 +64,24 @@ export const connectorPortalToolInput = z
       .number()
       .int()
       .min(0)
-      .max(1024 * 1024)
+      .max(32 * 1024 * 1024)
+      .describe('With script or chemin: character offset where the slice starts.')
+      .optional(),
+    longueur: z
+      .number()
+      .int()
+      .min(1024)
+      .max(65536)
+      .describe('With script or chemin: slice length in characters (default 24576).')
+      .optional(),
+    recherche: z
+      .string()
+      .trim()
+      .min(2)
+      .max(120)
+      .describe(
+        'With script or chemin: returns the offsets where this text occurs in the script or data reply, each with a short excerpt.'
+      )
       .optional(),
     catalogue: z.enum(['familles', 'sous-familles', 'articles']).optional(),
     commandes: z.enum(['en-attente', 'validées']).optional(),
@@ -93,6 +124,8 @@ export const connectorPortalToolInput = z
       chemin,
       script,
       scriptOffset,
+      longueur,
+      recherche,
       catalogue,
       commandes,
       factures,
@@ -120,7 +153,9 @@ export const connectorPortalToolInput = z
         suivi
       ].filter(Boolean).length <= 1 &&
       Boolean(famille) === Boolean(catalogue && catalogue !== 'familles') &&
-      (scriptOffset === undefined || script !== undefined) &&
+      ((scriptOffset === undefined && longueur === undefined && recherche === undefined) ||
+        script !== undefined ||
+        chemin !== undefined) &&
       (rechercheLocale === undefined || suivi === true) &&
       (signalerLectureLocale === undefined || (suivi === true && rechercheLocale !== undefined)) &&
       (!renouveler || commandes !== undefined || factures === true)
@@ -135,4 +170,14 @@ export function connectorPortalCatalogueSelection({
     : catalogue && famille
       ? ({ scope: catalogue, id: famille } as const)
       : undefined
+}
+
+export function connectorPortalTextRead({
+  scriptOffset,
+  longueur,
+  recherche
+}: z.infer<typeof connectorPortalToolInput>) {
+  return scriptOffset === undefined && longueur === undefined && recherche === undefined
+    ? undefined
+    : { offset: scriptOffset, length: longueur, search: recherche }
 }

@@ -103,6 +103,7 @@ export class SupplierPortalSessionAccess {
               session: this.portal,
               name: this.policy.name,
               readUrl: (url) => this.policy.readUrl(url),
+              followReadRedirect: this.policy.followReadRedirect,
               readDeadline: this.readDeadline,
               loginRedirectUrl: this.policy.loginRedirectUrl,
               lifetime: this.lifetime

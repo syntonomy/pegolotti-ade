@@ -5,7 +5,7 @@ import {
   type createConnectorObservationSession
 } from './connector-portal-observation'
 import { connectorPathKey, connectorSiteUrl } from './connector-portal-origin-scope'
-import { isConnectorReadPath } from './connector-portal-route-policy'
+import { isConnectorSideEffectPath, isConnectorSignInPath } from './connector-portal-route-policy'
 
 export type ConnectorSignInPage = { page: string; url: string }
 
@@ -23,12 +23,14 @@ export async function observeConnectorSitePage(
   target: { origin: string; path: string },
   isCurrent: () => boolean
 ) {
+  let bounced = ''
   const read = async (at: { origin: string; path: string }) => {
     try {
       const observed = await observeConnectorPortalPage(session, at.origin, at.path, isCurrent)
       return 'evidence' in observed ? observed : null
     } catch (error) {
       if (error instanceof ConnectorPortalObservationRedirectError && error.bounce) {
+        bounced = error.target ? ` vers ${error.target.host}${error.target.path}` : ''
         return null
       }
       throw error
@@ -44,7 +46,7 @@ export async function observeConnectorSitePage(
     throw new ConnectorPortalAgentActionError(
       followed === 'busy'
         ? 'ADE n’a pas pu suivre la redirection de cette page : la fenêtre de connexion du propriétaire est ouverte, ou une autre page du portail est en cours de lecture. Ce n’est pas une demande d’identifiants ; relis la page ensuite.'
-        : 'Cette page redirige ailleurs et ADE n’a pas pu suivre cette redirection (délai dépassé, erreur réseau ou adresse refusée). Ce n’est pas une demande d’identifiants : juge la page avec pageRendue, ou termine en indiquant cette page et cette raison.'
+        : `Cette page redirige${bounced} et ADE n’a pas pu suivre cette redirection (délai dépassé, erreur réseau, ou adresse de connexion, d’écriture ou de validation). Ce n’est pas une demande d’identifiants : lis-la avec pageRendue, qui suit les redirections du site et montre ses échanges réseau.`
     )
   }
   if (followed.challenge) {
@@ -53,7 +55,11 @@ export async function observeConnectorSitePage(
   }
   // The site moved the page elsewhere on the site: that address reads like a link the agent observed.
   const landed = connectorSiteUrl(followed.url, session.origin)
-  const moved = landed && followed.url !== page && isConnectorReadPath(landed.pathname)
+  const moved =
+    landed &&
+    followed.url !== page &&
+    !isConnectorSignInPath(landed.pathname) &&
+    !isConnectorSideEffectPath(landed.pathname)
   if (landed && moved) {
     session.paths.add(connectorPathKey(session.origin, landed))
   }

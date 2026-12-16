@@ -48,6 +48,7 @@ type SupplierPortalHttpConnection = {
   session: Session
   name: string
   readUrl: (value: string) => URL | null
+  followReadRedirect?: (value: string) => URL | null
   loginRedirectUrl?: string
   lifetime: AbortSignal
   readDeadline?: number
@@ -60,7 +61,8 @@ export class SupplierPortalRedirectError extends Error {
     name: string,
     readonly reason: PortalRedirectDenial,
     // A redirect to a sign-in page of the requested origin: its session expired there.
-    readonly signIn = false
+    readonly signIn = false,
+    readonly target?: { host: string; path: string }
   ) {
     super(`Redirection ${name} non autorisée.`)
   }
@@ -76,6 +78,11 @@ function signInRedirect(value: string, initial: URL): boolean {
   return Boolean(
     target && target.origin === initial.origin && isConnectorSignInPath(target.pathname)
   )
+}
+
+function redirectTarget(value: string) {
+  const target = URL.parse(value)
+  return target ? { host: target.host, path: target.pathname } : undefined
 }
 
 function destinationDenial(value: string, initial: URL): PortalRedirectDenial {
@@ -106,6 +113,7 @@ export async function requestSupplierPortal(
     session,
     name,
     readUrl,
+    followReadRedirect,
     loginRedirectUrl,
     lifetime,
     readDeadline
@@ -180,7 +188,8 @@ export async function requestSupplierPortal(
       transportFailure(`Impossible de lire le portail ${name}.`, 'network', error)
     )
     request.on('redirect', (_status, method, url) => {
-      const redirect = readUrl(url)
+      const redirect =
+        readUrl(url) ?? (!post && method === 'GET' ? (followReadRedirect?.(url) ?? null) : null)
       if (!redirect) {
         fail(
           !post && method === 'GET' && isLoginRedirect(url, loginRedirectUrl, initial)
@@ -188,7 +197,8 @@ export async function requestSupplierPortal(
             : new SupplierPortalRedirectError(
                 name,
                 destinationDenial(url, initial),
-                signInRedirect(url, initial)
+                signInRedirect(url, initial),
+                redirectTarget(url)
               )
         )
         return

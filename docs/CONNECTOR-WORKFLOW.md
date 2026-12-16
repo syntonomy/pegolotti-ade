@@ -173,6 +173,9 @@ restauration panier incertaine exige une intervention explicite : la reprise nat
 annule d’abord une commande en attente Easy CMD vide laissée par la sonde ; quand elle
 ne peut plus agir seule, le propriétaire confirme depuis la demande que le panier fournisseur est propre. L’épuisement du
 budget affiche le besoin d’un contrôle du moteur ; il ne fabrique pas une réussite.
+L’ouvrier lit librement tout le site du fournisseur et les hôtes qu’il référence ;
+ADE ne valide ni ne soumet jamais une commande ou un paiement. Chaque refus de lecture
+laisse une ligne `[pegolotti] portal-refusal` (outil, code, méthode, hôte, chemin).
 Chaque tour d’ouvrier se termine par `worker_done` ou par une question ; un blocage
 se rend avec `outcome=failed` et `blockedCode`. Une limite du moteur
 (`app-correction-required`, rendue par l’ouvrier ou répondue « correction de l’app

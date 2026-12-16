@@ -2,30 +2,28 @@ import {
   createConnectorInvoiceDiscovery,
   type ConnectorInvoiceEvidence
 } from './connector-portal-invoices'
-import {
-  connectorObservedPath,
-  isConnectorDocumentReadPath,
-  isConnectorReadPath
-} from './connector-portal-route-policy'
+import { connectorObservedPath, isConnectorDocumentReadPath } from './connector-portal-route-policy'
 import { observeConnectorSitePage, type ConnectorSignInPage } from './connector-portal-site-read'
+import {
+  ConnectorPortalDataReply,
+  ConnectorPortalReadRefusal
+} from './connector-portal-observation-errors'
+import { describeConnectorDataReply } from './connector-portal-data-read'
+import { readConnectorScript } from './connector-portal-script-read'
+import type { ConnectorTextRead } from './connector-portal-text-slice'
 import {
   ConnectorPortalAgentActionError,
   type createConnectorObservationSession,
   type PegolottiConnectorPortalEvidence
 } from './connector-portal-observation'
 import { connectorEvidenceTarget, connectorScopedEvidence } from './connector-portal-origin-scope'
-import {
-  describeConnectorPortalScriptRoutes,
-  maxConnectorPortalScriptBytes
-} from './connector-portal-script-evidence'
 import { createEasyCmdCatalogueReader, easyCmdCataloguePaths } from './easycmd-catalogue-reader'
 import { observeConnectorOrderHistory } from './easycmd-order-evidence'
 import { easyCmdOrderPaths } from './easycmd-order-list-pages'
-import { SupplierPortalContextError, SupplierPortalContractError } from './supplier-failure-log'
+import { SupplierPortalContextError } from './supplier-failure-log'
 import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestashop-document-discovery'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
 import { admitsConnectorCapabilityEvidence } from './connector-delivery-terms-evidence'
-import { supplierObservationText } from './supplier-portal-observation-data'
 import { createEasyCmdDraftDiscovery } from './connector-easycmd-draft-evidence'
 import {
   readEasyCmdCatalogueSelection,
@@ -136,7 +134,9 @@ export function createConnectorPortalDiscovery(
     verifyEasyCmdOrderDraft,
     async readOrderDraftEvidence(isCurrent: () => boolean) {
       if (!catalogue) {
-        throw new SupplierPortalContextError('Le protocole de commande reste à identifier.')
+        throw new SupplierPortalContextError(
+          'commande:true ne qualifie que le formulaire de commande intégré qu’ADE reconnaît. Pour ce portail, identifie le protocole du panier dans les réponses réseau de pageRendue (méthode, chemin, requestBody) et dans les scripts, puis décris-le dans le programme du connecteur.'
+        )
       }
       const { accountKey: ignored, ...evidence } = await verifyEasyCmdOrderDraft(isCurrent)
       void ignored
@@ -157,33 +157,70 @@ export function createConnectorPortalDiscovery(
       assertCurrent(valid)
       return accountKey
     },
+    /** A page of the portal; an address that answers with data is read with readAddress. */
     async readEvidence(path: string | undefined, isCurrent: () => boolean) {
+      const page = await this.readAddress(path, isCurrent)
+      if (!('links' in page)) {
+        throw new ConnectorPortalAgentActionError(
+          `Cette adresse renvoie des données (${page.contentType}), pas une page.`
+        )
+      }
+      return page
+    },
+    async readAddress(
+      path: string | undefined,
+      isCurrent: () => boolean,
+      read?: ConnectorTextRead
+    ) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)
       const target = path ?? verified.path
-      const scoped = connectorEvidenceTarget(origin, target)
-      const primary = scoped?.origin === origin
-      const prestaBrowse =
-        !options?.diagnoseDocuments && primary && session.prestaBrowsePaths.has(target)
-      if (
-        !scoped ||
-        (!prestaBrowse &&
-          (connectorObservedPath(target, scoped.origin) !== scoped.path ||
-            !(options?.diagnoseDocuments ? isConnectorDocumentReadPath : isConnectorReadPath)(
-              scoped.path
-            ))) ||
-        session.blockedPaths.has(scoped.key.toLowerCase()) ||
-        (path !== undefined && scoped.path !== '/' && !session.paths.has(scoped.key))
-      ) {
-        throw new ConnectorPortalAgentActionError(
-          'Cette page ne figure pas dans les liens de lecture observés. Toute origine https du site du fournisseur se lit par son adresse absolue observée.'
+      const scoped = connectorEvidenceTarget(origin, target, (candidate) =>
+        session.referencedOrigins.has(candidate)
+      )
+      if (options?.diagnoseDocuments) {
+        if (
+          !scoped ||
+          connectorObservedPath(target, scoped.origin) !== scoped.path ||
+          !isConnectorDocumentReadPath(scoped.path) ||
+          session.blockedPaths.has(scoped.key.toLowerCase()) ||
+          (path !== undefined && scoped.path !== '/' && !session.paths.has(scoped.key))
+        ) {
+          throw new ConnectorPortalAgentActionError(
+            'Cette page ne figure pas dans les liens de lecture observés du diagnostic.'
+          )
+        }
+      } else if (!scoped) {
+        throw new ConnectorPortalReadRefusal(
+          'off-site',
+          'Cette adresse est hors du site du fournisseur et n’est référencée par aucune de ses pages.'
+        )
+      } else if (!session.readable(scoped.origin + scoped.path + scoped.search)) {
+        throw new ConnectorPortalReadRefusal(
+          'side-effect-address',
+          'Cette adresse ressemble à une écriture, une déconnexion ou une validation de commande : ADE ne l’appelle pas en lecture.',
+          { method: 'GET', host: new URL(scoped.origin).host, path: scoped.path }
         )
       }
+      const address = { origin: scoped.origin, path: scoped.path + scoped.search }
       const observed =
         path === undefined
           ? { evidence: verified, origin }
-          : await observeConnectorSitePage(session, scoped, valid)
+          : await observeConnectorSitePage(session, address, valid).catch((error: unknown) => {
+              if (error instanceof ConnectorPortalDataReply) {
+                return describeConnectorDataReply(error, target, read, (address) => {
+                  if (session.hosts.names(error.reply.url)) {
+                    session.reference(address)
+                  }
+                })
+              }
+              throw error
+            })
       assertCurrent(valid)
+      if (!('evidence' in observed)) {
+        return observed
+      }
+      session.paths.add(scoped.key)
       // A redirect inside the site is followed: the page belongs to the origin that answered.
       const answered = observed.origin
       const { evidence } = observed
@@ -253,52 +290,13 @@ export function createConnectorPortalDiscovery(
       return readInvoiceEvidence(() => isConnected() && isCurrent(), refresh)
     },
 
-    async readScript(path: string, isCurrent: () => boolean, offset = 0) {
-      const valid = () => isConnected() && isCurrent()
-      assertCurrent(valid)
-      const page = session.scriptPages.get(path)
-      if (!page || session.blockedPaths.has(path.toLowerCase())) {
-        throw new SupplierPortalContextError(
-          'Ce script ne figure pas parmi les ressources observées du portail.'
-        )
-      }
-      const response = await session.session.read(
-        new URL(path, origin).href,
-        'application/javascript, text/javascript, application/ecmascript, text/ecmascript'
-      )
-      if (!response.ok) {
-        throw new SupplierPortalContractError(
-          `Le portail refuse la lecture du script (HTTP ${response.status}).`
-        )
-      }
-      if (
-        response.redirected ||
-        !/^(?:text|application)\/(?:x-)?(?:javascript|ecmascript)\b/i.test(
-          response.headers.get('content-type') ?? ''
-        )
-      ) {
-        throw new SupplierPortalContractError(
-          'Le portail ne sert pas ce script sous une forme lisible.'
-        )
-      }
-      const bytes = await response.arrayBuffer()
-      assertCurrent(valid)
-      if (bytes.byteLength > maxConnectorPortalScriptBytes) {
-        throw new SupplierPortalContractError('Ce script dépasse la taille de lecture autorisée.')
-      }
-      const source = new TextDecoder().decode(bytes)
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset > source.length) {
-        throw new SupplierPortalContextError('Le point de reprise du script est invalide.')
-      }
-      const end = Math.min(source.length, offset + 24 * 1024)
-      return {
+    readScript: (path: string, isCurrent: () => boolean, read?: ConnectorTextRead | number) =>
+      readConnectorScript(
+        session,
+        origin,
         path,
-        routes: describeConnectorPortalScriptRoutes(source, new URL(page, origin)),
-        source: supplierObservationText(source.slice(offset, end), 24 * 1024),
-        offset,
-        nextOffset: end < source.length ? end : null,
-        truncated: end < source.length
-      }
-    }
+        () => isConnected() && isCurrent(),
+        typeof read === 'number' ? { offset: read } : read
+      )
   }
 }

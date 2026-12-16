@@ -81,6 +81,10 @@ ni cookies, identifiants ni jetons.
 Poursuis tant qu’une action utile relève de tes outils. À l’échec, lis le diagnostic
 précis, complète l’observation ou corrige le lecteur, puis repasse les recettes
 invalidées. Ne répète pas un appel identique sans correction ou nouvelle preuve.
+Tu lis librement tout le site du fournisseur et les hôtes qu’il référence ; ADE ne
+valide ni ne soumet jamais une commande ou un paiement, et ne saisit jamais
+d’identifiants. Un refus de lecture nomme sa cause : corrige l’adresse ou passe par
+`pageRendue` avant de conclure à un blocage.
 Ne réduis pas les capacités observées ou le catalogue pour transformer un échec en
 succès. Une restauration panier incertaine, une connexion humaine manquante ou une
 autorisation refusée garde son blocage natif et sa cause exacte dans le plan.

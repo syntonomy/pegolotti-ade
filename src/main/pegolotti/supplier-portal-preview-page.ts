@@ -8,6 +8,10 @@ import {
   type SupplierPreviewRequestPolicy,
   type SupplierReadOnlyPreviewOptions
 } from './supplier-portal-preview-requests'
+import {
+  createSupplierObservationRequestGuard,
+  supplierObservationNavigable
+} from './supplier-portal-observation-requests'
 
 const readOnlyPageLifetimeMs = 45_000
 type PortalRequestDetails = Electron.OnBeforeRequestListenerDetails
@@ -42,18 +46,41 @@ export function prepareSupplierPreviewPage({
     }
   }
   const timeout = setTimeout(close, readOnlyPageLifetimeMs)
-  const policy = {
+  const { observation } = options
+  const policy: SupplierPreviewRequestPolicy = {
     temporaryStorage: options.enableScripts === true,
     frameSources: identity?.frameSources ?? [],
-    allows: createSupplierPreviewRequestGuard({
-      storefront: url,
-      activeDocument: () => documentUrl,
-      sessionReuseUrl: options.enableScripts ? options.sessionReuseUrl : undefined,
-      identity,
-      allowResource
-    })
+    ...(observation
+      ? {
+          // The page runs as in a browser; forms and plugins stay closed, and workers too:
+          // their requests carry no window id and would escape the order and payment guard.
+          documentPolicy: "worker-src 'none'; object-src 'none'; form-action 'none'",
+          allows: createSupplierObservationRequestGuard(observation)
+        }
+      : {
+          allows: createSupplierPreviewRequestGuard({
+            storefront: url,
+            activeDocument: () => documentUrl,
+            sessionReuseUrl: options.enableScripts ? options.sessionReuseUrl : undefined,
+            identity,
+            allowResource
+          })
+        })
   }
   const blockNavigation = (event: Electron.Event<{ isMainFrame: boolean; url: string }>): void => {
+    if (observation) {
+      // Frames follow the request guard; the main frame never opens a write, sign-out or validation.
+      if (event.isMainFrame && !supplierObservationNavigable(event.url)) {
+        observation.onBlocked?.({
+          reason: event.url.startsWith('https:') ? 'side-effect-path' : 'scheme',
+          method: 'GET',
+          url: event.url,
+          type: 'mainFrame'
+        })
+        event.preventDefault()
+      }
+      return
+    }
     if (
       event.isMainFrame ||
       documentUrl !== url ||

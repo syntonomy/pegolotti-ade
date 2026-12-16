@@ -18,7 +18,7 @@ qu’une commande a été envoyée ni qu’un brouillon est indisponible.
 À l’ajout initial, ADE exige cette qualification avant de valider la découverte.
 Si l’examen de la navigation, du compte et des parcours de préparation ne trouve
 aucun panier ni brouillon, consigne ta conclusion avec
-`observer_portail_fournisseur({commande:{classification:"absent",sources:["/chemin-déjà-lu"],raison:"résultat de l’examen"}})`.
+`observer_portail_fournisseur({commande:{classification:"absent",sources:["/chemin-lu-dans-cette-tâche"],raison:"résultat de l’examen"}})`.
 Utilise `classification:"envoi-direct"` si les sources montrent que le premier ajout
 transmet directement une commande. ADE relit les sources authentifiées citées et
 enregistre ta revue, sans effectuer cette écriture. Une erreur de lecture ou un
@@ -44,6 +44,13 @@ atteste cette étape. Il ne faut ni livrer un JSON V4, ni annoncer une fixture n
 comme preuve d’un test réel. « Vérifier et compléter » peut mettre à jour le même
 connecteur actif ; sa destination, son compte et ses données importées restent liés
 à la réparation native.
+
+Sur un portail JavaScript, le protocole du panier se lit dans `pageRendue` : les
+`responses` de la page du panier et de la recherche donnent la méthode, le chemin,
+le `requestBody` et la réponse de la lecture du panier, de sa pagination et des
+appels du site ; les scripts du site (`script`, `recherche`) donnent la première
+écriture et sa restauration. `commande:true` ne qualifie que le formulaire de
+commande intégré qu’ADE reconnaît ; ailleurs, décris ce protocole dans le programme.
 
 Si la première écriture transmet directement la commande, garde la préparation
 locale possible et le passage officiel pour le geste engageant. Une action inconnue

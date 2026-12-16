@@ -33,7 +33,7 @@ import type {
   SupplierPortalObservationContext,
   SupplierPortalRenderedRequest
 } from '../../shared/supplier-portal-rendered-observation'
-import { createSupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
+import { createSupplierPortalRenderedObserver } from './supplier-portal-rendered-observer-factory'
 import { signInSupplierPortalAutomatically } from './supplier-portal-automatic-login'
 import { followSupplierSignIn, type HiddenSignInPorts } from './supplier-portal-sign-in-follow'
 import { readSupplierPortalRenderedMarkup } from './supplier-portal-rendered-markup'
@@ -141,7 +141,7 @@ export class SupplierPortalSession {
   }
 
   private createPortalWindow(
-    preview?: { enableScripts?: boolean },
+    preview?: { enableScripts?: boolean; observation?: unknown },
     browserSession = this.portal,
     identity?: SupplierLoginIdentity,
     solvable?: boolean
@@ -149,7 +149,10 @@ export class SupplierPortalSession {
     return createSupplierPortalWindow(
       `Connexion ${this.policy.name} · ${new URL(this.policy.origin).hostname}`,
       browserSession,
-      supplierPortalWindowNavigation(this.mayNavigate, identity, this.options, solvable),
+      // An observed page embeds what it needs; its frames answer to the request guard.
+      preview?.observation
+        ? (navigation) => !navigation.isMainFrame || this.mayNavigate(navigation.url)
+        : supplierPortalWindowNavigation(this.mayNavigate, identity, this.options, solvable),
       preview
     )
   }
@@ -210,8 +213,7 @@ export class SupplierPortalSession {
 
   observeRenderedPage(
     request: SupplierPortalRenderedRequest,
-    context: SupplierPortalObservationContext,
-    observedReadPath?: (url: URL) => boolean
+    context: SupplierPortalObservationContext
   ) {
     this.extension.requireNativePage()
     this.rendered ??= createSupplierPortalRenderedObserver(
@@ -220,8 +222,7 @@ export class SupplierPortalSession {
       (value) => this.policy.readUrl(value),
       this.mayNavigate,
       this.openReadOnlyPage.bind(this),
-      this.followSignIn,
-      observedReadPath
+      this.followSignIn
     )
     return this.rendered.observe(request, context)
   }

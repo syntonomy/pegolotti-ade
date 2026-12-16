@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { connectorChallengePath } from './connector-portal-route-policy'
 
 export const supplierPortalSignOutPath =
-  /(?:^|\/)(?:logout|logoff|signout|sign-out|deconnexion)(?:[/.]|$)/i
+  /(?:^|\/)(?:logout|logoff|signout|signoff|sign[-_]out|log[-_]out|endsession|deconnexion)(?:[/.]|$)/i
 export const supplierPortalSignOutQuery = 'mylogout'
 const signInLinkPath = /(?:^|\/)(?:authorize|oauth2?|sso|auth)(?:[./_-]|$)/i
 

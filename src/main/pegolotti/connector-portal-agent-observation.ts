@@ -13,8 +13,9 @@ import {
   probePublicSupplierDestination
 } from './connector-public-portal-discovery'
 import { sameSupplierOrigin } from './supplier-portal-session'
-import { isConnectorReadPath } from './connector-portal-route-policy'
 import { ConnectorPortalAgentActionError } from './connector-portal-observation'
+import { ConnectorPortalReadRefusal } from './connector-portal-observation-errors'
+import { connectorReferencedAddresses } from './connector-portal-data-read'
 import { observeConnectorDeliveryTerms } from './connector-delivery-terms-evidence'
 import { connectorPathKey, connectorSiteUrl } from './connector-portal-origin-scope'
 
@@ -22,7 +23,9 @@ const renderedRefusals: Readonly<Record<string, string>> = {
   supplier_observation_reference_unavailable:
     'Cette référence de page rendue n’existe plus : rouvre la page avec pageRendue={action:"ouvrir",chemin:"…"} puis utilise une référence de ce nouveau résultat.',
   supplier_observation_address_refused:
-    'Adresse refusée : utilise une adresse https du site du fournisseur déjà observée dans un lien, ou la racine d’une de ses origines.',
+    'Adresse refusée : elle est hors du site du fournisseur, ou c’est une adresse de connexion à paramètres, de déconnexion, d’écriture ou de validation de commande.',
+  supplier_observation_scope_changed:
+    'Cette lecture appartient à une autre demande : relance pageRendue depuis la tâche courante.',
   supplier_observation_search_invalid:
     'Ce texte de recherche est refusé : utilise un texte simple de 160 caractères au plus.',
   supplier_observation_busy:
@@ -30,7 +33,7 @@ const renderedRefusals: Readonly<Record<string, string>> = {
   supplier_observation_sign_in_busy:
     'ADE n’a pas pu suivre la redirection de cette page : la fenêtre de connexion du propriétaire est ouverte, ou une autre page du portail est en cours de lecture. Ce n’est pas une demande d’identifiants ; relis la page une fois la fenêtre fermée.',
   supplier_observation_sign_in_failed:
-    'La page redirige hors des pages de lecture et ADE n’a pas pu suivre cette redirection (délai dépassé, erreur réseau ou adresse refusée). Ce n’est pas une demande d’identifiants : ouvre un autre lien observé ou la racine de cette origine, ou termine en indiquant cette page et cette raison.'
+    'La page redirige hors des pages de lecture et ADE n’a pas pu suivre cette redirection (délai dépassé, erreur réseau ou adresse refusée). Ce n’est pas une demande d’identifiants : rouvre la page avec pageRendue, ou lis ses données par leur adresse avec chemin.'
 }
 
 export async function inspectConnectorPublicPortal(
@@ -57,7 +60,7 @@ export async function inspectConnectorPublicPortal(
     certifyObservedSupplierDestination(active.commercial, action.siteRef)
   if (action.siteRef && !candidate) {
     throw new ConnectorPortalAgentActionError(
-      'Cette destination ne figure pas dans les liens observés de la tâche.'
+      'Cette destination ne figure pas parmi les destinations publiques trouvées pour cette tâche.'
     )
   }
   if (action.select) {
@@ -120,40 +123,35 @@ export async function observeConnectorRenderedPortal(
   }
   if (request.kind === 'open') {
     const url = connectorSiteUrl(request.url, entry.origin)
-    const primary = url?.origin === entry.origin
-    const path = url ? url.pathname + url.search : ''
-    const prestaBrowse = primary && entry.prestaBrowsePaths.has(path)
-    if (
-      !url ||
-      (url.search && !prestaBrowse) ||
-      url.hash ||
-      (url.pathname !== '/' &&
-        !entry.paths.has(primary ? path : connectorPathKey(entry.origin, url))) ||
-      (!isConnectorReadPath(url.pathname) && !prestaBrowse) ||
-      entry.blockedPaths.has(connectorPathKey(entry.origin, url).toLowerCase())
-    ) {
-      throw new ConnectorPortalAgentActionError(
-        'Cette page ne figure pas dans les liens de lecture observés. Toute origine https du site du fournisseur se lit par son adresse absolue observée.'
+    if (!url) {
+      throw new ConnectorPortalReadRefusal(
+        'off-site',
+        'pageRendue ouvre les pages du site du fournisseur : cette adresse est hors de son domaine. Lis une adresse référencée par ses pages avec chemin.'
+      )
+    }
+    if (!entry.readable(url.origin + url.pathname + url.search)) {
+      throw new ConnectorPortalReadRefusal(
+        'side-effect-address',
+        'Cette adresse ressemble à une écriture, une déconnexion ou une validation de commande : ADE ne l’ouvre pas.',
+        { method: 'GET', host: url.host, path: url.pathname }
       )
     }
   }
   const observed = await entry.session
-    .observeRenderedPage(
-      request,
-      {
-        profileId,
-        scope,
-        signal,
-        isCurrent: owns,
-        onSignInPage: (page) => {
-          entry.signInPage = page
-        }
+    .observeRenderedPage(request, {
+      profileId,
+      scope,
+      signal,
+      isCurrent: owns,
+      onSignInPage: (page) => {
+        entry.signInPage = page
       },
-      (url) => url.origin === entry.origin && entry.prestaBrowsePaths.has(url.pathname + url.search)
-    )
+      onRequestHost: entry.hosts.called
+    })
     .catch((error: unknown) => {
-      const refusal = error instanceof Error ? renderedRefusals[error.message] : undefined
-      throw refusal ? new ConnectorPortalAgentActionError(refusal) : error
+      const code = error instanceof Error ? error.message : ''
+      const refusal = renderedRefusals[code]
+      throw refusal ? new ConnectorPortalReadRefusal(code.replaceAll('_', '-'), refusal) : error
     })
   if (!owns()) {
     throw new ConnectorPortalAgentActionError('La demande de connecteur a changé.')
@@ -185,10 +183,21 @@ export async function observeConnectorRenderedPortal(
       source: observed.checkoutPath
     })
   }
-  // The page the site's own redirects ended on is readable like a link the agent observed.
+  // Hosts the signed-in page links or names in its replies become readable by address.
+  for (const { url } of observed.externalLinks ?? []) {
+    entry.reference(url)
+  }
+  for (const script of observed.scripts ?? []) {
+    entry.hosts.called(script)
+  }
+  for (const response of observed.responses) {
+    if (response.body?.kind === 'json' && entry.hosts.names(response.url)) {
+      connectorReferencedAddresses(response.body.value).forEach(entry.reference)
+    }
+  }
   for (const address of [observed.url, ...observed.links.map((link) => link.url)]) {
     const url = connectorSiteUrl(address, entry.origin)
-    if (url && !url.search && !url.hash && isConnectorReadPath(url.pathname)) {
+    if (url) {
       entry.paths.add(connectorPathKey(entry.origin, url))
     }
   }

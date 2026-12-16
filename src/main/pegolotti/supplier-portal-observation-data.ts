@@ -6,10 +6,14 @@ import { describeConnectorPortalStructure } from './connector-portal-structure'
 
 const privateKey =
   /password|passwd|secret|token|cookie|authorization|authentication|credential|csrf|nonce|session|otp|verificationcode|authcode|clientkey|apikey|accesskey|privatekey|signingkey/i
-export function supplierObservationResourceUrl(
-  value: string,
-  observedReadPath?: (url: URL) => boolean
-): URL | null {
+const identitySegment = /(?:^|\/)(?:oauth2?|auth|token|userinfo|session)(?:\/|$)/i
+
+/** A path of the site's identity exchange: its bodies are never reported. */
+export function isSupplierIdentityPath(path: string): boolean {
+  return identitySegment.test(path)
+}
+
+export function supplierObservationResourceUrl(value: string): URL | null {
   const url = URL.parse(value)
   if (
     url?.protocol !== 'https:' ||
@@ -17,8 +21,8 @@ export function supplierObservationResourceUrl(
     url.password ||
     url.hash ||
     url.href.length > 8192 ||
-    (!isConnectorReadPath(url.pathname) && !observedReadPath?.(url)) ||
-    /(?:^|\/)(?:oauth2?|auth|token|userinfo|session)(?:\/|$)/i.test(url.pathname) ||
+    !isConnectorReadPath(url.pathname) ||
+    identitySegment.test(url.pathname) ||
     url.searchParams.size > 40
   ) {
     return null
@@ -34,15 +38,26 @@ export function supplierObservationResourceUrl(
   return url
 }
 
-export function supplierObservationReadUrl(
-  readUrl: (value: string) => URL | null,
-  observedReadPath?: (url: URL) => boolean
-) {
-  return (value: string) =>
-    supplierObservationResourceUrl(
-      value,
-      (url) => observedReadPath?.(url) === true && readUrl(url.href) !== null
-    )
+const secretQueryKey = /^(?:code|state|sig|signature|hmac|key|pwd)$|key$/i
+// Paging values are protocol data, not secrets, whatever their name.
+const pagingKey =
+  /^(?:next|prev|previous)?(?:page|pagination|paging|continuation|cursor|scroll|sync|skip)(?:token|cursor)?$|^sha256hash$/i
+
+/** A query as sent, so the agent sees it exists and how it pages; secret-like values are masked. */
+export function supplierObservationQuery(search: string): string {
+  const shown = [...new URLSearchParams(search)].slice(0, 20).map(([key, value]) => {
+    const name = key.replace(/[^\w.[\]-]/g, '').slice(0, 80)
+    if (!value) {
+      return name
+    }
+    const open = pagingKey.test(key.replace(/[^a-z0-9]/gi, ''))
+    const masked =
+      !open && (privateKey.test(key) || secretQueryKey.test(key) || value.length >= 40)
+        ? '[masqué]'
+        : supplierObservationText(value, 200).replace(/[\s&?#]/g, '+')
+    return `${name}=${masked}`
+  })
+  return shown.length ? `?${shown.join('&')}` : '?'
 }
 
 export function supplierObservationAddress(url: URL) {
@@ -59,13 +74,15 @@ export function supplierObservationAddress(url: URL) {
   }
 }
 
-export function supplierObservationText(value: string, maximum = 240): string {
+export function supplierObservationText(value: string, maximum = 240, queries = false): string {
   return redactSecretLike(value)
     .replace(/https?:\/\/[^\s"'<>]+/gi, (address) => {
       const url = URL.parse(address)
-      return url ? `${url.origin}${url.pathname}` : '[redacted-url]'
+      return url ? `${url.origin}${url.pathname}${queries ? url.search : ''}` : '[redacted-url]'
     })
-    .replace(/\?[^\s"'<>]*/g, '?[redacted-query]')
+    .replace(/\?[^\s"'<>]*/g, (query) =>
+      queries ? supplierObservationQuery(query) : '?[redacted-query]'
+    )
     .replace(/#(?:[^\s"'<>]*(?:token|code|state)=)[^\s"'<>]*/gi, '#[redacted-query]')
     .replace(
       /\b(?:otp|verification code|code de vérification)\s*[:=]?\s*[a-z0-9-]{4,16}/gi,
@@ -78,7 +95,24 @@ export function supplierObservationText(value: string, maximum = 240): string {
     .slice(0, maximum)
 }
 
-export function supplierObservationJson(input: unknown): SupplierPortalObservedValue {
+/** Source text as written: only token-shaped runs are masked, so code and data stay readable. */
+export function supplierScriptText(value: string): string {
+  return value
+    .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[redacted-secret]')
+    .replace(/[A-Za-z0-9_-]{64,}={0,2}/g, '[redacted-secret]')
+    .replace(
+      /("[^"\n]{0,60}(?:password|passwd|secret|token|cookie|authorization|csrf|apikey|accesskey)[^"\n]{0,20}"\s*:\s*)"[^"\n]*"/gi,
+      '$1"[redacted-secret]"'
+    )
+}
+
+export function supplierObservationJson(
+  input: unknown,
+  options?: { productKeys?: boolean }
+): SupplierPortalObservedValue {
+  const dropped = options?.productKeys
+    ? /^(?:auth|pwd|headers)$/i
+    : /^(?:auth|pwd|key|code|state|headers|config|request)$/i
   let remaining = 1000
   function visit(value: unknown, depth: number): SupplierPortalObservedValue {
     if (--remaining < 0 || depth > 7) {
@@ -91,7 +125,9 @@ export function supplierObservationJson(input: unknown): SupplierPortalObservedV
       return Number.isFinite(value) ? value : null
     }
     if (typeof value === 'string') {
-      return supplierObservationText(value, 500)
+      return options?.productKeys
+        ? supplierObservationText(value, 2000, true)
+        : supplierObservationText(value, 500)
     }
     if (Array.isArray(value)) {
       return value.slice(0, 40).map((entry) => visit(entry, depth + 1))
@@ -104,10 +140,20 @@ export function supplierObservationJson(input: unknown): SupplierPortalObservedV
         .slice(0, 60)
         .flatMap(([key, entry]) => {
           const folded = key.replace(/[^a-z0-9]/gi, '')
-          return privateKey.test(folded) ||
-            /^(?:auth|pwd|key|code|state|headers|config|request)$/i.test(folded)
-            ? []
-            : [[supplierObservationText(key, 80), visit(entry, depth + 1)]]
+          if (dropped.test(folded)) {
+            return []
+          }
+          const name = supplierObservationText(key, 80)
+          if (
+            pagingKey.test(folded) &&
+            (typeof entry === 'number' || (typeof entry === 'string' && entry.length <= 500))
+          ) {
+            // An opaque cursor is shown whole; an address still goes through the query masking.
+            const opaque = typeof entry === 'number' || !/[?/]/.test(entry)
+            return [[name, opaque ? entry : visit(entry, depth + 1)]]
+          }
+          // A private key keeps its name, so the agent knows the field exists.
+          return [[name, privateKey.test(folded) ? '[masqué]' : visit(entry, depth + 1)]]
         })
     )
   }

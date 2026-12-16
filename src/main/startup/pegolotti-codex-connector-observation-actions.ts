@@ -23,13 +23,14 @@ type Scope = {
 const unavailable = { success: false, text: 'Cette observation du fournisseur est indisponible.' }
 
 export async function readConnectorPage(
-  discovery: Pick<ReturnType<typeof createConnectorPortalDiscovery>, 'readEvidence'>,
+  discovery: Pick<ReturnType<typeof createConnectorPortalDiscovery>, 'readAddress'>,
   path: string | undefined,
   current: () => boolean,
-  documentsOnly: boolean
+  documentsOnly: boolean,
+  read?: Parameters<ReturnType<typeof createConnectorPortalDiscovery>['readAddress']>[2]
 ) {
-  const page = await discovery.readEvidence(path, current)
-  return documentsOnly
+  const page = await discovery.readAddress(path, current, read)
+  return documentsOnly && 'links' in page
     ? { path: page.path, links: page.links.map(({ path }) => path), scripts: page.scripts }
     : page
 }
@@ -106,8 +107,8 @@ export async function invokeConnectorObservationAction(
     if (!latest || !isCurrent()) {
       return unavailable
     }
-    const action =
-      pageRendue.action === 'ouvrir'
+    const action = {
+      ...(pageRendue.action === 'ouvrir'
         ? { kind: 'open' as const, url: new URL(pageRendue.chemin, latest.origin).href }
         : pageRendue.action === 'suivre'
           ? { kind: 'follow' as const, reference: pageRendue.reference }
@@ -115,7 +116,9 @@ export async function invokeConnectorObservationAction(
               kind: 'search' as const,
               reference: pageRendue.reference,
               text: pageRendue.texte
-            }
+            }),
+      ...(pageRendue.reponses && { responses: pageRendue.reponses })
+    }
     const result = await observeConnectorRenderedPortal(
       profileId,
       taskId,

@@ -7,6 +7,10 @@ export type SupplierPortalPolicy = {
   readUrl: (value: string) => URL | null
   retryReadUrl?: (url: URL) => boolean
   resourceOrigins?: readonly string[]
+  // Hosts the supplier's pages reference: the session's own GET reads reach them, windows do not.
+  referencedReadOrigin?: (origin: string) => boolean
+  // A GET read redirected off the site: the target to follow, or null to refuse it.
+  followReadRedirect?: (value: string) => URL | null
   formReadPaths?: ReadonlySet<string>
   // Origin of cart writes when the cart lives on another origin of the site; the primary otherwise.
   cartOrigin?: string
@@ -20,6 +24,7 @@ import { isCookieDebuggerHelperRequest } from '../browser/cookies/browser-cookie
 import { sameSupplierOrigin, sameSupplierSite } from './supplier-portal-origin'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierLoginCredentialCapture } from './supplier-login-credential-capture'
+import { logConnectorPortalRefusal } from './connector-portal-refusal-log'
 import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
 import {
   allowsSupplierLoginDisplayResource,
@@ -130,11 +135,23 @@ export function configureSupplierPortalBrowser(
           (policy.resourceOrigins ?? []).some((origin) =>
             Boolean(sameSupplierOrigin(details.url, origin))
           ) ||
+          (details.webContentsId === undefined &&
+            details.method === 'GET' &&
+            policy.referencedReadOrigin?.(URL.parse(details.url)?.origin ?? '') === true) ||
           login?.scripts?.(details) === true ||
           Boolean(login && allowsSupplierLoginDisplayResource(details)) ||
           Boolean(
             login?.staticOrigins && allowsSupplierLoginStaticResource(login.staticOrigins, details)
           ))
+    if (!allowed && details.webContentsId === undefined) {
+      // A request of the session itself or of a worker: no window guard saw it.
+      logConnectorPortalRefusal({
+        tool: 'session',
+        code: 'session-default',
+        method: details.method,
+        url: details.url
+      })
+    }
     answer({ cancel: !allowed })
   })
   restrictSupplierPreviewDocument(

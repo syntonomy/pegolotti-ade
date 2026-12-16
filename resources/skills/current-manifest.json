@@ -180,16 +180,16 @@
     {
       "name": "pegolotti-connecteur",
       "sourcePath": "skills/pegolotti-connecteur",
-      "packageDigest": "fe1fed00f0f0103b89afd59c8800c0b790ede9980c486e5131e09f4186d1c153",
+      "packageDigest": "a1a7cead5ef247379012bacb718ae0afa45acbb89591eb5519719719feb88076",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 7035,
+          "size": 7333,
           "executable": false,
           "classification": "text",
-          "exactSha256": "3aa27425c28c4917b676eedda6372045ab9b07754ddb0e6afbb2e04149c71803",
-          "textNormalizedSha256": "3aa27425c28c4917b676eedda6372045ab9b07754ddb0e6afbb2e04149c71803",
-          "identitySha256": "3aa27425c28c4917b676eedda6372045ab9b07754ddb0e6afbb2e04149c71803"
+          "exactSha256": "106867e74e9aa27e54923cf1ea07408b239d6012a2a208c251dd002005a42856",
+          "textNormalizedSha256": "106867e74e9aa27e54923cf1ea07408b239d6012a2a208c251dd002005a42856",
+          "identitySha256": "106867e74e9aa27e54923cf1ea07408b239d6012a2a208c251dd002005a42856"
         }
       ]
     },
@@ -212,64 +212,64 @@
     {
       "name": "pegolotti-connecteur-commerce",
       "sourcePath": "skills/pegolotti-connecteur-commerce",
-      "packageDigest": "eba14550d9a1bb72cb1ee5d5f82d14143d1022948ef1fe6c0438ed9d17b54c16",
+      "packageDigest": "29476db6a64d17a6a6de235e9d5a4c1c6a304bc1d4bb0944f5e0d5fe27e35bb2",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 10818,
+          "size": 10803,
           "executable": false,
           "classification": "text",
-          "exactSha256": "2d166e670b0ebb1eaddb1b650fc9e45615471014e331276122d9f43c1c633cf7",
-          "textNormalizedSha256": "2d166e670b0ebb1eaddb1b650fc9e45615471014e331276122d9f43c1c633cf7",
-          "identitySha256": "2d166e670b0ebb1eaddb1b650fc9e45615471014e331276122d9f43c1c633cf7"
+          "exactSha256": "b567500736dd81eff6fd5ad219a35976b2650e3e691b6c5ba7312f9d413349d6",
+          "textNormalizedSha256": "b567500736dd81eff6fd5ad219a35976b2650e3e691b6c5ba7312f9d413349d6",
+          "identitySha256": "b567500736dd81eff6fd5ad219a35976b2650e3e691b6c5ba7312f9d413349d6"
         }
       ]
     },
     {
       "name": "pegolotti-connecteur-construire",
       "sourcePath": "skills/pegolotti-connecteur-construire",
-      "packageDigest": "c21ed0038aee2933a5c955c335251db3492904e7334b6832017b0d4eef491923",
+      "packageDigest": "2e68856b7e788fa1959ef8e5988c08273a0f53fa538a1f6984eb229b2763c761",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 11536,
+          "size": 12035,
           "executable": false,
           "classification": "text",
-          "exactSha256": "07c1efa74445140bbaff1c6f206f7fd6c426525450198fd3528658c44286b4af",
-          "textNormalizedSha256": "07c1efa74445140bbaff1c6f206f7fd6c426525450198fd3528658c44286b4af",
-          "identitySha256": "07c1efa74445140bbaff1c6f206f7fd6c426525450198fd3528658c44286b4af"
+          "exactSha256": "a018b9390b77f030341b61cd096e05aa9877f470c2ec02e0ea6ea0f52c2d7ff1",
+          "textNormalizedSha256": "a018b9390b77f030341b61cd096e05aa9877f470c2ec02e0ea6ea0f52c2d7ff1",
+          "identitySha256": "a018b9390b77f030341b61cd096e05aa9877f470c2ec02e0ea6ea0f52c2d7ff1"
         }
       ]
     },
     {
       "name": "pegolotti-connecteur-decouvrir",
       "sourcePath": "skills/pegolotti-connecteur-decouvrir",
-      "packageDigest": "af4947cb76d034645d0c7ed1160798e062c12579a3c6f32212c444a7bda93a1e",
+      "packageDigest": "d6900f9fca6757fe0d559a85e45dadfacd9b4093e29503fafd7d034d66a548a3",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 7696,
+          "size": 9719,
           "executable": false,
           "classification": "text",
-          "exactSha256": "5e9a17852a76d032bc34c3a49d5a0109305a30fff16afb8a90ec602a1b549b5f",
-          "textNormalizedSha256": "5e9a17852a76d032bc34c3a49d5a0109305a30fff16afb8a90ec602a1b549b5f",
-          "identitySha256": "5e9a17852a76d032bc34c3a49d5a0109305a30fff16afb8a90ec602a1b549b5f"
+          "exactSha256": "165080bdcb7904b8b8f93bff9bb17b3ff69c03ac86f8960a03e60d1708331e53",
+          "textNormalizedSha256": "165080bdcb7904b8b8f93bff9bb17b3ff69c03ac86f8960a03e60d1708331e53",
+          "identitySha256": "165080bdcb7904b8b8f93bff9bb17b3ff69c03ac86f8960a03e60d1708331e53"
         }
       ]
     },
     {
       "name": "pegolotti-connecteur-panier",
       "sourcePath": "skills/pegolotti-connecteur-panier",
-      "packageDigest": "b68c833e8328c5bbe65f961d1433f931463a352df74ebbed7cebab754ed3a57d",
+      "packageDigest": "9268bb87d21ed7e0e065ab5002b8a2f88883c0aaf0591ae8e0ae66fdb532927c",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3715,
+          "size": 4225,
           "executable": false,
           "classification": "text",
-          "exactSha256": "09e573671047eefbb891279877e35a52b1eda90feed8e6a1cc9ca30e7c171953",
-          "textNormalizedSha256": "09e573671047eefbb891279877e35a52b1eda90feed8e6a1cc9ca30e7c171953",
-          "identitySha256": "09e573671047eefbb891279877e35a52b1eda90feed8e6a1cc9ca30e7c171953"
+          "exactSha256": "78b3416d364e3847463e3e487e097b737191e5de19568833ddb55db463c4d21d",
+          "textNormalizedSha256": "78b3416d364e3847463e3e487e097b737191e5de19568833ddb55db463c4d21d",
+          "identitySha256": "78b3416d364e3847463e3e487e097b737191e5de19568833ddb55db463c4d21d"
         }
       ]
     },
@@ -292,16 +292,16 @@
     {
       "name": "pegolotti-connecteur-quantites",
       "sourcePath": "skills/pegolotti-connecteur-quantites",
-      "packageDigest": "2b978179b3ada41d017f15ce45b23b6eaf6cd97853edc8291f8f53b129a687c8",
+      "packageDigest": "99e7d9f0dc4ff058336862a6431d4eb7c887ca73941521bf979a13731742c4cc",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 5341,
+          "size": 5400,
           "executable": false,
           "classification": "text",
-          "exactSha256": "f0f1f619cb14bd51d09f023b632cd40c3a43b9a627e8b2cc4a1657b9bdeca4ee",
-          "textNormalizedSha256": "f0f1f619cb14bd51d09f023b632cd40c3a43b9a627e8b2cc4a1657b9bdeca4ee",
-          "identitySha256": "f0f1f619cb14bd51d09f023b632cd40c3a43b9a627e8b2cc4a1657b9bdeca4ee"
+          "exactSha256": "7be836ee098f9aea021e0538d3e549bf1cb94635243ca57e0f0bf0f97bb32f3d",
+          "textNormalizedSha256": "7be836ee098f9aea021e0538d3e549bf1cb94635243ca57e0f0bf0f97bb32f3d",
+          "identitySha256": "7be836ee098f9aea021e0538d3e549bf1cb94635243ca57e0f0bf0f97bb32f3d"
         }
       ]
     },
@@ -324,16 +324,16 @@
     {
       "name": "pegolotti-connecteur-recette-portail",
       "sourcePath": "skills/pegolotti-connecteur-recette-portail",
-      "packageDigest": "e113b55ea2386ff0ebebcdb5a1f994792d2755032bd3f214584d247dfca57180",
+      "packageDigest": "69cf706bed627b1ee32666756020093a61b46f87f01eabb3ddbc8174440fdb37",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 8113,
+          "size": 8072,
           "executable": false,
           "classification": "text",
-          "exactSha256": "910b26a0d330181aead035c7fd5f379d2fa48a33b65544f1329b511daf85d2b8",
-          "textNormalizedSha256": "910b26a0d330181aead035c7fd5f379d2fa48a33b65544f1329b511daf85d2b8",
-          "identitySha256": "910b26a0d330181aead035c7fd5f379d2fa48a33b65544f1329b511daf85d2b8"
+          "exactSha256": "028e80c364a74a9779a3fea484b62bd8f9e3a4cc92905ee4cbf402b964762715",
+          "textNormalizedSha256": "028e80c364a74a9779a3fea484b62bd8f9e3a4cc92905ee4cbf402b964762715",
+          "identitySha256": "028e80c364a74a9779a3fea484b62bd8f9e3a4cc92905ee4cbf402b964762715"
         }
       ]
     }

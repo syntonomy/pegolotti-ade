@@ -22,9 +22,8 @@ l’utilisateur doit se reconnecter ; attends seulement un retour natif
 `awaiting-login` ou une autorisation manquante. Si une page redemande des
 identifiants, appelle `connexion:{page:"…"}` une fois, puis termine avec
 `portal-user-action-required`, la page et la raison exactes si le site les redemande
-encore. Si une ancienne route n’est plus
-dans les liens observés de la session, relis l’accueil puis ses catégories parentes
-avec les outils natifs pour retrouver le lien avant de l’observer.
+encore. Une ancienne route se relit directement par son adresse ; si le site ne la
+sert plus, relis l’accueil et ses catégories pour retrouver la nouvelle.
 
 ## Vérification
 

@@ -2,18 +2,13 @@ import type { Root } from 'hast'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import { isEasyCmdCatalogueHome } from './easycmd-catalogue-reader'
 import { isEasyCmdOrderDetail } from './easycmd-order-detail'
-import { isEasyCmdInvoiceReadUrl } from './easycmd-invoice-reader'
 import { easyCmdOrderListPage } from './easycmd-order-list-pages'
 import {
   describeConnectorPortalDocument,
   describeConnectorPortalPublicSites,
   type PegolottiConnectorPortalEvidence
 } from './connector-portal-evidence'
-import {
-  isConnectorDocumentReadPath,
-  isConnectorReadPath,
-  isConnectorSignInPath
-} from './connector-portal-route-policy'
+import { isConnectorDocumentReadPath, isConnectorSignInPath } from './connector-portal-route-policy'
 import { describeConnectorPortalScripts } from './connector-portal-script-evidence'
 import { attribute, elements, parseHtml } from './supplier-html'
 import { frontendAccount } from './odoo-html'
@@ -21,7 +16,14 @@ import {
   isSupplierPortalSessionBounce,
   SupplierPortalRedirectError
 } from './supplier-portal-http-request'
-import { ConnectorPortalObservationRedirectError } from './connector-portal-observation-errors'
+import {
+  ConnectorPortalDataReply,
+  ConnectorPortalObservationRedirectError
+} from './connector-portal-observation-errors'
+import { isConnectorSideEffectGet } from './connector-portal-side-effect-address'
+import { withObservedDocumentRead } from './connector-portal-document-read'
+import { SupplierPortalContractError } from './supplier-failure-log'
+import { connectorReadHttpRefusal } from './connector-portal-data-read'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
 import {
   supplierPortalLoginObservation,
@@ -30,17 +32,21 @@ import {
 } from './supplier-portal-login-observation'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
 import {
+  connectorAuthorizationPath,
   connectorPathKey,
   connectorSiteUrl,
   describeConnectorSiteLinks,
   recordConnectorObservedPage,
   type ConnectorSiteLink
 } from './connector-portal-origin-scope'
+import { createConnectorReferencedHosts } from './connector-portal-referenced-hosts'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 export type { PegolottiConnectorPortalEvidence } from './connector-portal-evidence'
 
 const maxEvidenceBytes = 4 * 1024 * 1024
+// A JSON API must not answer 406, nor a single-page host its HTML shell, to a data address.
+const builderAccept = 'text/html, application/json, application/pdf, */*;q=0.8'
 
 export {
   ConnectorPortalAgentActionError,
@@ -139,6 +145,7 @@ export function createConnectorObservationSession({
   const prestaBrowsePaths = new Set<string>()
   const capabilityEvidence = new Map<string, ConnectorCapabilityEvidence>()
   const siteLinks = new Map<string, ConnectorSiteLink[]>()
+  const hosts = createConnectorReferencedHosts(origin)
   const policy = {
     partition: pegolottiConnectorIdForOrigin(origin),
     name,
@@ -146,7 +153,7 @@ export function createConnectorObservationSession({
     loginUrl: url.href,
     formReadPaths,
     readUrl: (value: string) => {
-      const target = connectorSiteUrl(value, origin)
+      const target = connectorSiteUrl(value, origin) ?? (documentOnly ? null : hosts.url(value))
       if (!target || target.hash) {
         return null
       }
@@ -168,22 +175,28 @@ export function createConnectorObservationSession({
       if (documentReads.has(target.href)) {
         return target
       }
-      if (
-        !documentOnly &&
-        target.origin === origin &&
-        prestaBrowsePaths.has(target.pathname + target.search) &&
-        !blockedPaths.has(key.toLowerCase())
-      ) {
-        return target
+      if (!documentOnly) {
+        // A browse page the shop itself listed keeps its name, even one that reads like an action.
+        if (target.origin === origin && prestaBrowsePaths.has(target.pathname + target.search)) {
+          return blockedPaths.has(key.toLowerCase()) ? null : target
+        }
+        // The agent reads any address of the site; only writes, sign-outs and validations stay closed.
+        // A link the site itself marks as non-GET is its own write declaration.
+        return connectorAuthorizationPath.test(target.pathname) ||
+          isConnectorSideEffectGet(target) ||
+          blockedPaths.has(key.toLowerCase())
+          ? null
+          : target
       }
       return !target.search &&
         (scriptPages.has(key) ||
-          (paths.has(key) &&
-            (documentOnly ? isConnectorDocumentReadPath : isConnectorReadPath)(target.pathname))) &&
+          (paths.has(key) && isConnectorDocumentReadPath(target.pathname))) &&
         !blockedPaths.has(key.toLowerCase())
         ? target
         : null
-    }
+    },
+    referencedReadOrigin: hosts.has,
+    ...(!documentOnly && { followReadRedirect: hosts.redirect })
   }
   const session = new SupplierPortalSession(profileId, policy, { passive, storedCredential })
   return {
@@ -197,31 +210,39 @@ export function createConnectorObservationSession({
     documentReads,
     prestaBrowsePaths,
     capabilityEvidence,
-    siteLinks
+    siteLinks,
+    hosts,
+    referencedOrigins: hosts.origins,
+    reference: hosts.reference,
+    readable: (value: string) => policy.readUrl(value) !== null
   }
 }
 
 async function readObservedHtml(session: SupplierPortalSession, origin: string, path: string) {
-  const reply = await session.read(new URL(path, origin).href).catch((error: unknown) => {
-    if (error instanceof SupplierPortalRedirectError) {
-      throw new ConnectorPortalObservationRedirectError(
-        error.reason,
-        isSupplierPortalSessionBounce(error)
-      )
-    }
-    throw error
-  })
-  if (
-    !reply.ok ||
-    !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(reply.headers.get('content-type') ?? '')
-  ) {
-    throw new Error(
-      `La page du portail ne fournit pas un document HTML lisible (HTTP ${reply.status}).`
-    )
+  const reply = await session
+    .read(new URL(path, origin).href, builderAccept)
+    .catch((error: unknown) => {
+      if (error instanceof SupplierPortalRedirectError) {
+        throw new ConnectorPortalObservationRedirectError(
+          error.reason,
+          isSupplierPortalSessionBounce(error),
+          error.target
+        )
+      }
+      throw error
+    })
+  if (!reply.ok) {
+    throw await connectorReadHttpRefusal(reply)
   }
+  const contentType = reply.headers.get('content-type') ?? ''
   const bytes = await reply.arrayBuffer()
+  if (!/^(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType)) {
+    throw new ConnectorPortalDataReply({ url: reply.url, status: reply.status, contentType, bytes })
+  }
   if (bytes.byteLength > maxEvidenceBytes) {
-    throw new Error('La page du portail dépasse la taille de lecture autorisée.')
+    throw new SupplierPortalContractError(
+      'Cette page dépasse 4 Mo en lecture simple : lis-la avec pageRendue, ou par tranches avec script et scriptOffset.'
+    )
   }
   return { html: new TextDecoder().decode(bytes), url: reply.url, redirected: reply.redirected }
 }
@@ -273,41 +294,4 @@ export async function readConnectorOrderDocument(
     }
     return document
   })
-}
-
-export async function readConnectorInvoiceResource(
-  observation: ReturnType<typeof createConnectorObservationSession>,
-  url: URL,
-  isCurrent: () => boolean,
-  accept?: string
-) {
-  if (
-    !isCurrent() ||
-    !isEasyCmdInvoiceReadUrl(url, observation.origin) ||
-    observation.blockedPaths.has(url.pathname.toLowerCase())
-  ) {
-    throw new Error('Ce document ne fait pas partie des lectures autorisées.')
-  }
-  return withObservedDocumentRead(observation, url, () =>
-    observation.session.read(url.href, accept)
-  )
-}
-
-export async function withObservedDocumentRead<T>(
-  observation: ReturnType<typeof createConnectorObservationSession>,
-  url: URL,
-  read: () => Promise<T>
-): Promise<T> {
-  const refs = observation.documentReads
-  refs.set(url.href, (refs.get(url.href) ?? 0) + 1)
-  try {
-    return await read()
-  } finally {
-    const remaining = (refs.get(url.href) ?? 1) - 1
-    if (remaining > 0) {
-      refs.set(url.href, remaining)
-    } else {
-      refs.delete(url.href)
-    }
-  }
 }

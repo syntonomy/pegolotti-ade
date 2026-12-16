@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { SupplierPortalRenderedObservation } from '../../shared/supplier-portal-rendered-observation'
+import type {
+  SupplierPortalObservedValue,
+  SupplierPortalRenderedObservation,
+  SupplierPortalRenderedResponse
+} from '../../shared/supplier-portal-rendered-observation'
 import { supplierObservationAddress } from './supplier-portal-observation-data'
+import { supplierSite } from './supplier-portal-origin'
 import type { readSupplierRenderedDocument } from './supplier-portal-rendered-document'
-import type { observeSupplierPortalNetwork } from './supplier-portal-network-observation'
 import type { SupplierSignInFollow } from './supplier-portal-sign-in-follow'
 
 export type SupplierRenderedReference = {
@@ -15,9 +19,18 @@ export type SupplierRenderedReference = {
 }
 
 type RenderedDocument = Awaited<ReturnType<typeof readSupplierRenderedDocument>>
-type RenderedNetwork = Awaited<
-  ReturnType<Awaited<ReturnType<typeof observeSupplierPortalNetwork>>['settle']>
->
+type RenderedNetwork = {
+  responses: SupplierPortalRenderedResponse[]
+  addresses: Map<string, string>
+  scripts?: string[]
+  truncated: boolean
+  unavailableResponses: boolean
+}
+type BlockedRequest = NonNullable<SupplierPortalRenderedObservation['blocked']>[number]
+// Page description and network exchanges each keep room in one reply.
+const pageBytes = 24 * 1024
+const replyBytes = 56 * 1024
+const shortenedBytes = 6 * 1024
 
 type RenderedPage = {
   document: RenderedDocument
@@ -29,6 +42,60 @@ type RenderedPage = {
   signIn: (url: URL) => boolean
   // Labels of the page's sign-in controls without an address.
   controls?: readonly string[]
+  // Requests ADE cancelled while the page ran.
+  blocked?: readonly BlockedRequest[]
+  // Lower-case text of the exchanges the agent asked to read in full.
+  wanted?: string
+  settleTimedOut?: boolean
+}
+
+function shortened(value: SupplierPortalObservedValue): SupplierPortalObservedValue {
+  if (typeof value === 'string') {
+    return value.length > 300 ? `${value.slice(0, 300)}…` : value
+  }
+  if (Array.isArray(value)) {
+    return value.slice(0, 3).map(shortened)
+  }
+  return value && typeof value === 'object'
+    ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, shortened(entry)]))
+    : value
+}
+
+function shortenedResponse(response: SupplierPortalRenderedResponse) {
+  const { body } = response
+  if (!body) {
+    return response
+  }
+  const cut =
+    body.kind === 'json'
+      ? { kind: body.kind, value: shortened(body.value) }
+      : body.kind === 'html'
+        ? {
+            kind: body.kind,
+            text: body.text.slice(0, 1500),
+            structure: body.structure.slice(0, 12)
+          }
+        : { kind: body.kind, text: body.text.slice(0, 1500) }
+  const { body: _body, ...summary } = response
+  return Buffer.byteLength(JSON.stringify(cut)) <= shortenedBytes
+    ? { ...summary, shortened: true as const, body: cut }
+    : summary
+}
+
+/** The exchanges the agent asked for, then data calls, then documents: bodies go to the first. */
+function prioritised(responses: SupplierPortalRenderedResponse[], wanted?: string) {
+  const rank = (response: SupplierPortalRenderedResponse) =>
+    wanted && response.url.toLowerCase().includes(wanted)
+      ? 0
+      : response.type === 'document'
+        ? 3
+        : response.body?.kind === 'json' || response.requestBody !== undefined
+          ? 1
+          : 2
+  return responses
+    .map((response, index) => ({ response, index, rank: rank(response) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ response }) => response)
 }
 
 /** What a rendered page shows, with fresh references for its read links and its sign-in links. */
@@ -51,13 +118,14 @@ export function describeSupplierRenderedPage(
     limits: {
       truncated: document.truncated || network.truncated,
       unavailableResponses: network.unavailableResponses,
-      nonReadRequestsBlocked: network.nonReadRequestsBlocked
+      nonReadRequestsBlocked: (page.blocked ?? []).some(({ method }) => method !== 'GET'),
+      ...(page.settleTimedOut && { settleTimedOut: true })
     }
   }
   references.clear()
-  const bounded = <T>(list: T[], entry: T) => {
+  const bounded = <T>(list: T[], entry: T, maximum = pageBytes) => {
     list.push(entry)
-    if (Buffer.byteLength(JSON.stringify(result)) <= 32 * 1024) {
+    if (Buffer.byteLength(JSON.stringify(result)) <= maximum) {
       return true
     }
     list.pop()
@@ -80,6 +148,7 @@ export function describeSupplierRenderedPage(
     return { reference, ...supplierObservationAddress(safe) }
   }
   const signInLinks: NonNullable<SupplierPortalRenderedObservation['signInLinks']> = []
+  const externalLinks: NonNullable<SupplierPortalRenderedObservation['externalLinks']> = []
   for (const link of document.links) {
     const remembered = remember(link.href)
     if (remembered && !bounded(result.links, { ...remembered, label: link.label })) {
@@ -95,6 +164,15 @@ export function describeSupplierRenderedPage(
         url: supplierObservationAddress(target).url,
         label: link.label
       })
+    } else if (
+      target?.protocol === 'https:' &&
+      externalLinks.length < 24 &&
+      supplierSite(target.origin) !== supplierSite(actual.origin)
+    ) {
+      const { url } = supplierObservationAddress(target)
+      if (!externalLinks.some((entry) => entry.url === url)) {
+        externalLinks.push({ url, label: link.label })
+      }
     }
   }
   for (const control of page.controls ?? []) {
@@ -106,6 +184,9 @@ export function describeSupplierRenderedPage(
   }
   if (signInLinks.length) {
     result.signInLinks = signInLinks
+  }
+  if (externalLinks.length) {
+    result.externalLinks = externalLinks
   }
   for (const field of document.searches) {
     const remembered = remember(field.action, field.name)
@@ -120,8 +201,26 @@ export function describeSupplierRenderedPage(
       break
     }
   }
-  for (const response of network.responses) {
-    if (!bounded(result.responses, response)) {
+  if (page.blocked?.length) {
+    result.blocked = [...page.blocked]
+  }
+  const scripts: string[] = []
+  if (network.scripts?.length) {
+    result.scripts = scripts
+  }
+  for (const script of network.scripts ?? []) {
+    if (!bounded(scripts, script, pageBytes + 8 * 1024)) {
+      break
+    }
+  }
+  for (const response of prioritised(network.responses, page.wanted)) {
+    // A reply too large for the room left is shortened, then reduced to method, address and status.
+    const { body: _body, ...summary } = response
+    if (
+      !bounded(result.responses, response, replyBytes) &&
+      !bounded(result.responses, shortenedResponse(response), replyBytes) &&
+      !bounded(result.responses, summary, replyBytes)
+    ) {
       break
     }
     const address = network.addresses.get(response.reference)
@@ -145,8 +244,7 @@ export function describeSupplierSignInFollow(
         responses: [],
         addresses: new Map(),
         truncated: false,
-        unavailableResponses: false,
-        nonReadRequestsBlocked: false
+        unavailableResponses: false
       },
       actual: new URL(landed.href)
     }),

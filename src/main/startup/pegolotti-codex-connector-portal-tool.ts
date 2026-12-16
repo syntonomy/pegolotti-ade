@@ -8,7 +8,8 @@ import {
 } from './pegolotti-codex-connector-observation-actions'
 import {
   connectorPortalToolInput as input,
-  connectorPortalCatalogueSelection
+  connectorPortalCatalogueSelection,
+  connectorPortalTextRead
 } from './pegolotti-codex-connector-portal-input'
 import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
@@ -240,7 +241,11 @@ export function pegolottiCodexConnectorPortalTool(
           const selection = connectorPortalCatalogueSelection(parsed.data)
           let evidence: unknown
           if (script) {
-            evidence = await discovery.readScript(script, stillOwnsTask, parsed.data.scriptOffset)
+            evidence = await discovery.readScript(
+              script,
+              stillOwnsTask,
+              connectorPortalTextRead(parsed.data)
+            )
           } else if (commande) {
             evidence = await readOrderEntry(scope, origin, commande, discovery, stillOwnsTask)
           } else if (documentsPrestaShop) {
@@ -260,7 +265,13 @@ export function pegolottiCodexConnectorPortalTool(
           } else if (selection) {
             evidence = await discovery.readCatalogue(selection, stillOwnsTask)
           } else {
-            const page = await readConnectorPage(discovery, chemin, stillOwnsTask, !!diagnosis)
+            const page = await readConnectorPage(
+              discovery,
+              chemin,
+              stillOwnsTask,
+              !!diagnosis,
+              connectorPortalTextRead(parsed.data)
+            )
             // The home read is where a resumed agent learns that the session is its own to judge.
             evidence =
               !chemin && !diagnosis && connectorPortalSessionUnverified(profileId, request.taskId)

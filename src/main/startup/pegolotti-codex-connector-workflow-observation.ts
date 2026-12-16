@@ -70,7 +70,14 @@ export async function checkpointConnectorPortalObservation(
     result.status !== 'needs-login' &&
     connectorSiteUrl(source, scope.request.origin)
   ) {
-    await recordConnectorWorkflowSource({ ...context, sourceUrl: source, authenticated })
+    // A page whose address the workflow cannot key is still read: only its source record is skipped.
+    await recordConnectorWorkflowSource({ ...context, sourceUrl: source, authenticated }).catch(
+      (error: unknown) => {
+        if (!(error instanceof Error) || error.message !== 'connector-workflow-source-unverified') {
+          throw error
+        }
+      }
+    )
   }
   const saved = await context.store.readWorkflow(context.taskId, context.origin)
   for (const [role, state] of proven) {
