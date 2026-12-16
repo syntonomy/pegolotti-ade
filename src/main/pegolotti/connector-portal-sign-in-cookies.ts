@@ -5,7 +5,7 @@ import { session, type Cookie } from 'electron'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { ConnectorPortalEntry } from './connector-portal-registry'
-import { supplierPortalPartition } from './supplier-portal-linked-handoff'
+import { supplierPortalPartition } from './supplier-portal-origin'
 
 const FORMAT = 'pegolotti-connector-sign-in-cookies-v2'
 const MAX_FINGERPRINTS = 32

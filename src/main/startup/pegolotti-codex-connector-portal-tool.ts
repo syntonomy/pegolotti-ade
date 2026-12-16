@@ -12,9 +12,12 @@ import {
 } from './pegolotti-codex-connector-portal-input'
 import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
-import { CONNECTOR_PORTAL_TOOL_NAME } from '../pegolotti/connector-onboarding-worker'
 import {
-  attachConnectorLinkedPortal,
+  CONNECTOR_PORTAL_TOOL_NAME,
+  CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS
+} from '../pegolotti/connector-onboarding-worker'
+import {
+  connectorPortalSessionUnverified,
   getConnectorPortalDiscovery,
   readConnectorDocumentDiagnosisPortal
 } from '../pegolotti/connector-portal-onboarding'
@@ -235,28 +238,11 @@ export function pegolottiCodexConnectorPortalTool(
             return unavailable('portal-discovery')
           }
           const selection = connectorPortalCatalogueSelection(parsed.data)
-          const attachLinked = diagnosis
-            ? undefined
-            : (address: string) =>
-                attachConnectorLinkedPortal(
-                  profileId,
-                  request.taskId,
-                  { address },
-                  call.signal,
-                  stillOwnsTask
-                )
           let evidence: unknown
           if (script) {
             evidence = await discovery.readScript(script, stillOwnsTask, parsed.data.scriptOffset)
           } else if (commande) {
-            evidence = await readOrderEntry(
-              scope,
-              origin,
-              commande,
-              discovery,
-              stillOwnsTask,
-              attachLinked
-            )
+            evidence = await readOrderEntry(scope, origin, commande, discovery, stillOwnsTask)
           } else if (documentsPrestaShop) {
             evidence = await discovery.verifyPrestaShopDocuments(
               documentsPrestaShop.compte,
@@ -274,13 +260,16 @@ export function pegolottiCodexConnectorPortalTool(
           } else if (selection) {
             evidence = await discovery.readCatalogue(selection, stillOwnsTask)
           } else {
-            evidence = await readConnectorPage(
-              discovery,
-              chemin,
-              stillOwnsTask,
-              !!diagnosis,
-              attachLinked
-            )
+            const page = await readConnectorPage(discovery, chemin, stillOwnsTask, !!diagnosis)
+            // The home read is where a resumed agent learns that the session is its own to judge.
+            evidence =
+              !chemin && !diagnosis && connectorPortalSessionUnverified(profileId, request.taskId)
+                ? {
+                    ...page,
+                    session: 'unverified',
+                    instruction: CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS
+                  }
+                : page
           }
           const lost = refusal()
           if (lost) {

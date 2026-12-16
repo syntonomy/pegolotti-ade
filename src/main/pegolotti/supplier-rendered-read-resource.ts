@@ -1,4 +1,5 @@
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
+import { mayNavigateSupplierPortal } from './supplier-portal-origin'
 import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
 
 const assetTypes: Readonly<Record<string, RegExp>> = {
@@ -11,17 +12,18 @@ const cacheParameter =
   /^(?:v|ver|version|rev|hash|cache|cachebust|cachebuster|build|mtime|t|_|w|width|h|height|q|quality|format|fit|auto|dpr)$/i
 
 export function allowsSupplierRenderedReadResource(
-  policy: Pick<SupplierPortalPolicy, 'origin' | 'linkedOrigins' | 'resourceOrigins' | 'readUrl'>,
+  policy: Pick<SupplierPortalPolicy, 'origin' | 'resourceOrigins' | 'readUrl'>,
   resource: URL,
   type: string
 ): boolean {
-  const admitted = [policy.origin, ...(policy.linkedOrigins ?? [])]
+  const onSite = (value: string | undefined) =>
+    value !== undefined && mayNavigateSupplierPortal(policy, value)
   if (type === 'xhr' || type === 'fetch' || type === 'other') {
-    return admitted.includes(policy.readUrl(resource.href)?.origin ?? '')
+    return onSite(policy.readUrl(resource.href)?.origin)
   }
   if (
     !assetTypes[type]?.test(resource.pathname) ||
-    ![...admitted, ...(policy.resourceOrigins ?? [])].includes(resource.origin) ||
+    !(onSite(resource.origin) || policy.resourceOrigins?.includes(resource.origin)) ||
     !supplierObservationResourceUrl(resource.href) ||
     resource.searchParams.size > 8
   ) {

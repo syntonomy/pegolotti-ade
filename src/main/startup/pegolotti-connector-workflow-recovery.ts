@@ -3,6 +3,7 @@ import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import {
   connectorPortalClosedByOwner,
+  connectorPortalSessionUnverified,
   readConnectorPortalStatus
 } from '../pegolotti/connector-portal-onboarding'
 import {
@@ -60,7 +61,8 @@ function recoveryPorts(
     readReceipt: (dispatchId) => store.read(dispatchId),
     portalSignedIn: (taskId) =>
       readConnectorPortalStatus(profileId, taskId) === 'connected' &&
-      !connectorPortalClosedByOwner(profileId, taskId),
+      !connectorPortalClosedByOwner(profileId, taskId) &&
+      !connectorPortalSessionUnverified(profileId, taskId),
     report: logs.report,
     afterActivatedImport: (supplierId) => reviewCurrentConnectorPostImport(profileId, supplierId),
     async resumeCoordinator(coordinator, dispatchId, assertCurrent) {

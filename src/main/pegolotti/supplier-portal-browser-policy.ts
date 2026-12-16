@@ -6,12 +6,9 @@ export type SupplierPortalPolicy = {
   loginRedirectUrl?: string
   readUrl: (value: string) => URL | null
   retryReadUrl?: (url: URL) => boolean
-  navigationOrigins?: readonly string[]
-  // Same-site shops read like the primary origin; identity hosts never belong here.
-  linkedOrigins?: readonly string[]
   resourceOrigins?: readonly string[]
   formReadPaths?: ReadonlySet<string>
-  // Origin of cart writes when the cart lives on a linked shop; the primary origin otherwise.
+  // Origin of cart writes when the cart lives on another origin of the site; the primary otherwise.
   cartOrigin?: string
   cartUrl?: (value: string) => URL | null
   cartFollowGetRedirects?: boolean
@@ -20,13 +17,10 @@ export type SupplierPortalPolicy = {
 
 import type { BrowserWindow, Session } from 'electron'
 import { isCookieDebuggerHelperRequest } from '../browser/cookies/browser-cookie-debugger-session'
-import { sameSupplierOrigin } from './supplier-portal-http-request'
+import { sameSupplierOrigin, sameSupplierSite } from './supplier-portal-origin'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierLoginCredentialCapture } from './supplier-login-credential-capture'
-import {
-  supplierHandoffRequest,
-  supplierReadOnlyRequest
-} from './supplier-portal-readonly-registry'
+import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
 import {
   allowsSupplierLoginDisplayResource,
   allowsSupplierLoginStaticResource,
@@ -51,6 +45,8 @@ export type SupplierPortalLogin = {
   identity: SupplierLoginIdentity
   /** Only the window the owner sees may load anti-bot challenges; hidden sign-in must stop at them. */
   ownerSolvesChallenges?: boolean
+  /** A window ADE drives on its own: never revealed, and it yields to the owner's window. */
+  hidden?: true
   staticOrigins?: ReadonlySet<string>
   scripts?: ReturnType<typeof supplierLoginScriptPolicy>
   credentialCapture?: SupplierLoginCredentialCapture
@@ -88,13 +84,6 @@ export function configureSupplierPortalBrowser(
     if (login && details.resourceType === 'mainFrame') {
       login.staticOrigins = undefined
       login.scripts = undefined
-    }
-    const handoff =
-      details.webContentsId !== undefined &&
-      supplierHandoffRequest(browserSession, details.webContentsId)
-    if (handoff) {
-      answer({ cancel: !handoff(details) })
-      return
     }
     const checkout = options.checkoutRequests.get(details.webContentsId ?? -1)
     if (
@@ -163,9 +152,15 @@ export function configureSupplierPortalBrowser(
         details.statusCode < 300 &&
         details.responseHeaders
       ) {
-        if (sameSupplierOrigin(details.url, policy.origin)) {
+        if (
+          sameSupplierOrigin(details.url, policy.origin) ||
+          sameSupplierSite(details.url, policy.origin)
+        ) {
           login.staticOrigins = supplierLoginStaticOrigins(details.responseHeaders)
-          login.scripts = supplierLoginScriptPolicy(details.responseHeaders, policy.origin)
+          login.scripts = supplierLoginScriptPolicy(
+            details.responseHeaders,
+            new URL(details.url).origin
+          )
           login.identity.observePortal(details.responseHeaders)
         } else {
           const identity = login.identity.activeIdentityOrigin()

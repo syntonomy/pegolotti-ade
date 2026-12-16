@@ -5,6 +5,7 @@ import { allowsSupplierRenderedReadResource } from './supplier-rendered-read-res
 import type { WebContents } from 'electron'
 import type { SupplierBrowserProvider } from './browser-extension/supplier-browser-provider'
 import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
+import { mayNavigateSupplierPortal } from './supplier-portal-origin'
 import { captureSupplierPortalNetwork } from './supplier-portal-network-capture'
 import { readSupplierRenderedMarkup } from './supplier-portal-rendered-document'
 
@@ -39,7 +40,10 @@ export async function readSupplierPortalRenderedMarkup(
   let capture: Awaited<ReturnType<typeof captureSupplierPortalNetwork>> | undefined
   try {
     capture = await captureSupplierPortalNetwork(page.contents, {
-      allowed: (url) => supplierObservationResourceUrl(url)?.origin === target.origin,
+      allowed: (url) => {
+        const origin = supplierObservationResourceUrl(url)?.origin
+        return origin !== undefined && mayNavigateSupplierPortal(policy, origin)
+      },
       assertCurrent: () => signal.throwIfAborted(),
       maximumBodyBytes: 128 * 1024,
       maximumResponses: 8,

@@ -37,7 +37,7 @@ it('renders an observed read category named Commander while refusing unknown and
     (value) => observed.has(value),
     async (url, _signal, beforeOpen) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the page URL consumed by the observer; document/network readers are replaced above.
-      const contents = { getURL: () => url } as WebContents
+      const contents = { getURL: () => url, on: () => {}, off: () => {} } as unknown as WebContents
       const close = await beforeOpen(contents)
       return { contents, close }
     },

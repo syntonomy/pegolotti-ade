@@ -15,23 +15,24 @@ export const connectorPortalToolInput = z
           .regex(/^[a-f0-9]{24}$/)
           .optional(),
         adresseObservee: z.string().min(1).max(512).optional(),
-        selectionner: z.literal(true).optional(),
-        rattacher: z
-          .literal(true)
-          .describe(
-            'After a verified sign-in only: attach a same-site shop observed by this session (linkedSites or a certified probe) without changing the destination.'
-          )
-          .optional()
+        selectionner: z.literal(true).optional()
       })
       .refine(
         (value) =>
           !(value.siteRef && value.adresseObservee) &&
-          !(value.selectionner && value.rattacher) &&
-          (!value.selectionner || Boolean(value.siteRef)) &&
-          (!value.rattacher || Boolean(value.siteRef))
+          (!value.selectionner || Boolean(value.siteRef))
       )
       .optional(),
-    connexion: z.literal(true).optional(),
+    connexion: z
+      .union([
+        z.literal(true),
+        z
+          .strictObject({ page: observedPath })
+          .describe(
+            'Opens the owner’s sign-in window on this observed page of the supplier’s site (loginPage of a needs-login result). Only when the page asks for credentials or a challenge.'
+          )
+      ])
+      .optional(),
     pageRendue: z
       .discriminatedUnion('action', [
         z.strictObject({ action: z.literal('ouvrir'), chemin: observedPath }),

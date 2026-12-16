@@ -4,7 +4,7 @@ import {
   type ConnectorProgramRole
 } from '../../shared/pegolotti-connector-program'
 import { isConnectorReadPath } from './connector-portal-route-policy'
-import { connectorScopedUrl } from './connector-portal-origin-scope'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 import { isPrestaShopCategoryPath } from '../../shared/pegolotti-connector-routes'
 import {
   connectorRouteOrigin,
@@ -63,7 +63,13 @@ export function connectorManifestReadOrigin(
   manifest: Pick<PegolottiDeclarativeSupplierManifest, 'origin' | 'linkedOrigins'>,
   value: string
 ): URL | null {
-  return connectorScopedUrl(value, [manifest.origin, ...(manifest.linkedOrigins ?? [])])
+  for (const origin of [manifest.origin, ...(manifest.linkedOrigins ?? [])]) {
+    const url = sameSupplierOrigin(value, origin)
+    if (url) {
+      return url
+    }
+  }
+  return null
 }
 
 export function connectorProgramReadUrl(

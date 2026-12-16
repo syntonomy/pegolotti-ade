@@ -24,17 +24,6 @@ export function createDeclarativeSupplierPortalPolicy(
   observedCataloguePaths: ReadonlySet<string>,
   discoveredCategoryPaths: ReadonlySet<string> = new Set()
 ): SupplierPortalPolicy {
-  const policy = createPolicy(id, manifest, observedCataloguePaths, discoveredCategoryPaths)
-  const linked = manifest.linkedOrigins
-  return linked ? { ...policy, navigationOrigins: linked, linkedOrigins: linked } : policy
-}
-
-function createPolicy(
-  id: PegolottiLiveSupplierId,
-  manifest: PegolottiDeclarativeSupplierManifest,
-  observedCataloguePaths: ReadonlySet<string>,
-  discoveredCategoryPaths: ReadonlySet<string>
-): SupplierPortalPolicy {
   const { origin, name, loginPath, routes } = manifest
   if (manifest.mode === 'catalogue-read-only') {
     return {
@@ -80,7 +69,7 @@ function createPolicy(
   const invoiceList = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoices
   const invoicePdf = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoicePdf
   const cartOrigin = connectorRouteOrigin(manifest, 'cart')
-  // Route addresses keyed by the origin serving them, so a linked shop answers only its own routes.
+  // Route addresses keyed by the origin serving them, so each origin answers only its own routes.
   const paths = new Set([
     connectorRouteOrigin(manifest, 'account') + routes.account,
     connectorRouteOrigin(manifest, 'catalogue') + routes.catalogue,

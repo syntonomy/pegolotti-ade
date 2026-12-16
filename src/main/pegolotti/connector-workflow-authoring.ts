@@ -9,7 +9,7 @@ import {
 } from '../../shared/pegolotti-connector-workflow'
 import { pegolottiConnectorManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { loginPath, observedPath } from '../../shared/pegolotti-connector-routes'
-import { connectorPathKey } from './connector-portal-origin-scope'
+import { connectorPathKey, connectorSiteUrl } from './connector-portal-origin-scope'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
 import type { ConnectorProgramTest } from './connector-program-recipe'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
@@ -171,19 +171,16 @@ export async function recordConnectorWorkflowSource(
   input: ConnectorWorkflowContext & {
     sourceUrl: string
     authenticated: boolean
-    // Same-site shops attached by this task's verified session; their pages keep their origin.
-    linkedOrigins?: readonly string[]
   }
 ): Promise<ConnectorWorkflowRecord> {
-  const source = input.sourceUrl.length <= 2048 ? URL.parse(input.sourceUrl, input.origin) : null
+  // Pages of the supplier's other origins keep their origin in the key.
+  const source =
+    input.sourceUrl.length <= 2048 ? connectorSiteUrl(input.sourceUrl, input.origin) : null
   const key = source && connectorPathKey(input.origin, source)
   if (
     !input.authenticated ||
     !source ||
     !key ||
-    (source.origin !== input.origin && !input.linkedOrigins?.includes(source.origin)) ||
-    source.username ||
-    source.password ||
     !loginPath.safeParse(source.pathname).success ||
     !observedPath.safeParse(key).success
   ) {

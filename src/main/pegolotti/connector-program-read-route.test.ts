@@ -65,7 +65,7 @@ it('refuses linked shops on another site and reads of undeclared origins', () =>
   expect(manifest({ linkedOrigins: ['https://www.fournisseur.fr'] }).success).toBe(false)
 })
 
-it('serves a routed cart only from its linked shop and refuses service hosts as shops', () => {
+it('serves a routed cart only from its linked shop', () => {
   const shop = 'https://shop.fournisseur.fr'
   const cart = { source: 'return {lines:[]}' }
   const parsed = manifest({
@@ -78,5 +78,4 @@ it('serves a routed cart only from its linked shop and refuses service hosts as 
   expect(connectorProgramReadUrl(definition, 'cart', `${shop}/cart`)?.href).toBe(`${shop}/cart`)
   expect(connectorProgramReadUrl(definition, 'cart', '/cart')).toBeNull()
   expect(manifest({ linkedOrigins: [shop], routeOrigins: { cart: shop } }).success).toBe(false)
-  expect(manifest({ linkedOrigins: ['https://cdn-eu.fournisseur.fr'] }).success).toBe(false)
 })

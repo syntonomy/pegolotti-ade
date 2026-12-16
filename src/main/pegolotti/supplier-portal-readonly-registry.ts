@@ -30,15 +30,3 @@ const readOnly = windowRequestRegistry<SupplierPreviewRequestPolicy>(
 
 export const supplierReadOnlyRequest = readOnly.get
 export const registerSupplierReadOnlyRequest = readOnly.register
-
-export type SupplierHandoffRequestPolicy = (
-  details: Electron.OnBeforeRequestListenerDetails
-) => boolean
-
-// Keyed by partition, so a relay keeps its allowance whichever session configured the partition.
-const handoffs = windowRequestRegistry<SupplierHandoffRequestPolicy>(
-  'supplier_handoff_window_already_registered'
-)
-
-export const supplierHandoffRequest = handoffs.get
-export const registerSupplierHandoffRequest = handoffs.register

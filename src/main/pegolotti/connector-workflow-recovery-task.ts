@@ -252,7 +252,7 @@ export async function recoverConnectorWorkflowTask(
   if (!(await unchangedWorker())) {
     return 'busy'
   }
-  const instructions = connectorRecoveryInstructions(record, receipt, db.getTask(taskId)?.spec)
+  const instructions = connectorRecoveryInstructions(record, receipt)
   if (worker.state === 'idle') {
     await (ports.resume ?? updateConnectorWorkerDiscovery)(
       runtime,

@@ -9,6 +9,10 @@ export function isConnectorSignInPath(path: string): boolean {
   return connectorChallengePath.test(path)
 }
 
+export function isConnectorWritePath(path: string): boolean {
+  return writePath.test(path)
+}
+
 export function isConnectorReadPath(path: string): boolean {
   return !connectorChallengePath.test(path) && !writePath.test(path)
 }

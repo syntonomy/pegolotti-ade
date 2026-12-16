@@ -31,10 +31,10 @@ import {
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
 import {
   connectorPathKey,
-  connectorScopedUrl,
-  createConnectorOriginScope,
-  describeConnectorSiblingSites,
-  recordConnectorObservedPage
+  connectorSiteUrl,
+  describeConnectorSiteLinks,
+  recordConnectorObservedPage,
+  type ConnectorSiteLink
 } from './connector-portal-origin-scope'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
@@ -104,7 +104,7 @@ function observeConnectorPortalHtml(html: string, url: string) {
     challenge,
     signOut,
     ...observed,
-    siblings: describeConnectorSiblingSites(document, location),
+    siteLinks: describeConnectorSiteLinks(document, location),
     odooAccount: frontendAccount(document) !== null
   }
 }
@@ -138,21 +138,23 @@ export function createConnectorObservationSession({
   const documentReads = new Map<string, number>()
   const prestaBrowsePaths = new Set<string>()
   const capabilityEvidence = new Map<string, ConnectorCapabilityEvidence>()
-  const linked = createConnectorOriginScope(origin)
+  const siteLinks = new Map<string, ConnectorSiteLink[]>()
   const policy = {
     partition: pegolottiConnectorIdForOrigin(origin),
     name,
     origin,
     loginUrl: url.href,
     formReadPaths,
-    navigationOrigins: linked.list,
-    linkedOrigins: linked.list,
     readUrl: (value: string) => {
-      const target = connectorScopedUrl(value, linked.all())
+      const target = connectorSiteUrl(value, origin)
       if (!target || target.hash) {
         return null
       }
       const key = connectorPathKey(origin, target)
+      // The root of any origin of the supplier's site is a reading seed.
+      if (target.pathname === '/' && !target.search) {
+        return target
+      }
       if (isConnectorSignInPath(target.pathname)) {
         const returned =
           target.searchParams.get('ReturnUrl') ?? target.searchParams.get('returnUrl')
@@ -195,7 +197,7 @@ export function createConnectorObservationSession({
     documentReads,
     prestaBrowsePaths,
     capabilityEvidence,
-    linked
+    siteLinks
   }
 }
 
@@ -234,15 +236,13 @@ export async function observeConnectorPortalPage(
     throw new Error('La session du portail a changé.')
   }
   const { html, url } = await readObservedHtml(session.session, origin, path)
-  // Evidence is attributed to the origin read; a redirect to another admitted origin is refused.
-  if (new URL(url).origin !== origin) {
-    throw new ConnectorPortalObservationRedirectError('origin', origin !== session.origin)
-  }
+  // A redirect to another origin of the site is followed: evidence belongs to the origin that answered.
+  const answered = new URL(url).origin
   const observed = observeConnectorPortalHtml(html, url)
   if (isCurrent() && 'evidence' in observed) {
-    recordConnectorObservedPage(session, origin, observed)
+    recordConnectorObservedPage(session, answered, observed)
   }
-  return observed
+  return { ...observed, origin: answered }
 }
 
 export async function readConnectorOrderDocument(

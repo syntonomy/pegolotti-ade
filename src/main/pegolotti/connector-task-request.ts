@@ -7,11 +7,7 @@ import {
   connectorTaskId,
   previewConnectorProtocol
 } from './connector-request-selection'
-import {
-  readConnectorCommercialSelection,
-  readConnectorIdentityOrigins,
-  readConnectorLinkedOrigins
-} from './connector-commercial-selection'
+import { readConnectorCommercialSelection } from './connector-commercial-selection'
 import { connectorRequestInput, parsePegolottiConnectorPortal } from './connector-request-input'
 import { connectorRepairPrefix, readConnectorRepairHeader } from './connector-repair-task'
 import type { PegolottiIncidentTaskReference } from './incident-orchestration'
@@ -56,8 +52,6 @@ export function readPegolottiConnectorTaskRequest(
           request.protocol === checkoutConnectorProtocol,
         ...(request.protocol === checkoutConnectorProtocol && { requiresCheckout: true }),
         ...(request.repair && { repair: request.repair }),
-        ...(request.linkedOrigins?.length && { linkedOrigins: request.linkedOrigins }),
-        ...(request.identityOrigins?.length && { identityOrigins: request.identityOrigins }),
         ...(request.nextVersion && { nextVersion: true })
       }
     : null
@@ -126,8 +120,6 @@ function readConnectorTask(
     title,
     protocol,
     repair: undefined,
-    linkedOrigins: readConnectorLinkedOrigins(task.spec),
-    identityOrigins: readConnectorIdentityOrigins(task.spec, commercial?.origin ?? origin),
     nextVersion: task.spec.split('\n').includes(connectorNextVersionLine)
   }
 }

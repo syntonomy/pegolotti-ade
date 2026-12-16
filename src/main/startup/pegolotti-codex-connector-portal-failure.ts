@@ -39,7 +39,7 @@ export function connectorPortalFailureResponse(
     success: false,
     text: diagnosed
       ? `${error.message} Essaie un autre parcours de lecture ou le catalogue public officiel.`
-      : `Ce parcours du portail n’a pas pu être observé (cause : ${failureCause(error)}). Pour une page d’information, la lecture structurelle avec chemin renvoie le texte de livraison observé (deliveryText). Sinon, essaie un autre lien de lecture ou le catalogue public officiel ; demande la réouverture du portail si la session a expiré.`
+      : `Ce parcours du portail n’a pas pu être observé (cause : ${failureCause(error)}). Pour une page d’information, la lecture structurelle avec chemin renvoie le texte de livraison observé (deliveryText). Sinon, essaie un autre lien de lecture ou le catalogue public officiel. Si le site redemande la connexion, juge la page avec pageRendue puis appelle connexion:{page:"…"} une fois ; ne répète pas la même lecture.`
   }
 }
 

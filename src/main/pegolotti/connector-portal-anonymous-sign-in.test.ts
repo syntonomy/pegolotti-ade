@@ -7,6 +7,7 @@ import type { BrowserWindow } from 'electron'
 import { afterAll, afterEach, expect, it, vi } from 'vitest'
 import { renderAnonymousPortalBaseline } from './connector-portal-anonymous-baseline'
 import {
+  connectorPortalSessionUnverified,
   hasConnectedConnectorPortal,
   openConnectorPortal,
   readConnectorPortalStatus,
@@ -99,9 +100,9 @@ function signedInPortal(signIn?: { markupBefore: boolean }) {
       page = 'https://idam.example.com/login'
       contents.emit('did-finish-load')
     },
-    land: () => {
+    land: (rendered = true) => {
       page = `${origin}/`
-      markup = true
+      markup = rendered
       contents.emit('did-finish-load')
     }
   }
@@ -133,7 +134,12 @@ it.each([
   expect(hasConnectedConnectorPortal('anonymous-fixture', origin)).toBe(state === 'connected')
 })
 
-async function signInTyped(taskId: string, markupBefore: boolean, setsCookies = () => {}) {
+async function signInTyped(
+  taskId: string,
+  markupBefore: boolean,
+  setsCookies = () => {},
+  lateMarkup = false
+) {
   const page = signedInPortal({ markupBefore })
   await openConnectorPortal({
     profileId: 'anonymous-fixture',
@@ -157,29 +163,38 @@ async function signInTyped(taskId: string, markupBefore: boolean, setsCookies = 
   // Past the 5 s spacing between checks of an open window, so the landing is checked.
   const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000)
   setsCookies()
-  page.land()
+  page.land(!lateMarkup)
   await vi.waitFor(() =>
     expect(checked.mock.calls.some(([message]) => /confirmée|non prouvée/.test(message))).toBe(true)
   )
+  if (lateMarkup) {
+    expect(readConnectorPortalStatus('anonymous-fixture', taskId)).toBe('awaiting-login')
+    expect(page.isClosed()).toBe(false)
+    clock.mockReturnValue(Date.now() + 10_000)
+    page.land()
+    await vi.waitFor(() =>
+      expect(readConnectorPortalStatus('anonymous-fixture', taskId)).toBe('connected')
+    )
+  }
   clock.mockRestore()
   return page
 }
 
-it.each([
-  { markupBefore: false, state: 'connected' },
-  { markupBefore: true, state: 'awaiting-login' }
-])(
-  'ends in $state after an identity-host sign-in when the home had logout markup before: $markupBefore',
-  async ({ markupBefore, state }) => {
-    vi.mocked(renderAnonymousPortalBaseline).mockResolvedValue({ ok: false, signOutMarkup: false })
-    const taskId = `typed-sign-in-${markupBefore}`
-    const page = await signInTyped(taskId, markupBefore)
-    await vi.waitFor(() =>
-      expect(readConnectorPortalStatus('anonymous-fixture', taskId)).toBe(state)
-    )
-    expect(page.isClosed()).toBe(state === 'connected')
-  }
-)
+it('ends connected after an identity-host sign-in on a home without logout markup before', async () => {
+  vi.mocked(renderAnonymousPortalBaseline).mockResolvedValue({ ok: false, signOutMarkup: false })
+  const page = await signInTyped('typed-sign-in', false)
+  await vi.waitFor(() =>
+    expect(readConnectorPortalStatus('anonymous-fixture', 'typed-sign-in')).toBe('connected')
+  )
+  expect(page.isClosed()).toBe(true)
+})
+
+it('keeps the window open on an unproven landing and proves the session once its logout link renders', async () => {
+  vi.mocked(renderAnonymousPortalBaseline).mockResolvedValue({ ok: false, signOutMarkup: false })
+  const page = await signInTyped('late-markup', false, undefined, true)
+  expect(connectorPortalSessionUnverified('anonymous-fixture', 'late-markup')).toBe(false)
+  expect(page.isClosed()).toBe(true)
+})
 
 const bot = (value: string) => ({ domain: '.example.com', name: 'bot', value, httpOnly: true })
 const kept = [

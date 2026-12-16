@@ -220,11 +220,7 @@ async function finishValidation(
 export async function validateConnectorAuthoring(
   submitted: Omit<ConnectorAuthoringInput, 'preparedWorkflow'>
 ) {
-  const { blob, request } = submitted
-  const input = {
-    ...submitted,
-    blob: connectorManifestWithLinkedOrigins(blob, request.linkedOrigins, request.identityOrigins)
-  }
+  const input = { ...submitted, blob: connectorManifestWithLinkedOrigins(submitted.blob) }
   if (!input.workflow || !input.current()) {
     return runConnectorAuthoringValidation(input)
   }

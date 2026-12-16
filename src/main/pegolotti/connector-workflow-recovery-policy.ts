@@ -5,7 +5,6 @@ import {
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 import { PEGOLOTTI_APP_CORRECTION_CODE } from '../../shared/pegolotti-agent-app-integrity'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
-import { readConnectorLinkedOrigins } from './connector-commercial-selection'
 
 export type ConnectorRecoveryFailure = { code: string; phase: string }
 export type ConnectorRecoveryEvidence = {
@@ -282,19 +281,12 @@ export function reserveConnectorRecovery(
 
 export function connectorRecoveryInstructions(
   record: ConnectorWorkflowRecord,
-  receipt?: PegolottiConnectorReceipt | null,
-  taskSpec = ''
+  receipt?: PegolottiConnectorReceipt | null
 ): string {
   const { phase, code } = connectorRecoveryFailure(record)
-  const linked = readConnectorLinkedOrigins(taskSpec).map(({ url }) => url)
   return [
     'Reprise automatique du workflow de création existant, sans nouveau fournisseur ni nouvelle sélection publique.',
     `Destination déjà fixée : ${record.origin}. Étape à reprendre : ${phase}. Diagnostic natif : ${code}.`,
-    ...(linked.length
-      ? [
-          `Boutiques liées déjà rattachées à cette même session : ${linked.join(', ')}. ADE les rattache de nouveau après la connexion vérifiée ; lis-les avec leur adresse absolue.`
-        ]
-      : []),
     ...(receipt?.status === 'rejected' && receipt.diagnostic
       ? [`Diagnostic natif de l’activation rejetée : ${JSON.stringify(receipt.diagnostic)}`]
       : []),
@@ -308,7 +300,7 @@ export function connectorRecoveryInstructions(
       ? 'Le manifeste et ses tests sont conservés dans le brouillon natif. Reprends ces artefacts ; corrige seulement le diagnostic et ses prérequis manquants.'
       : 'Aucun brouillon natif complet n’a été retrouvé. Consulte les observations de cette même demande, sans inventer des preuves.',
     'Les preuves existantes restent celles du registre : un script proposé ne prouve ni une lecture réelle ni un test réussi.',
-    'Si le portail est ready, closed ou failed, appelle observer_portail_fournisseur({connexion:true}) pour contrôler la session existante. renouveler:true ne connecte pas le portail. Poursuis seulement après connected ; attends l’utilisateur si ADE renvoie awaiting-login, une autorisation manquante ou une restauration incertaine.',
+    'Si le portail est ready, closed ou failed, appelle observer_portail_fournisseur({connexion:true}) pour contrôler la session existante. renouveler:true ne connecte pas le portail. Poursuis après connected ; si ADE renvoie session=unverified, juge toi-même la session sur une page de compte, sans saisir d’identifiants, et termine avec portal-user-action-required (page et raison exactes) si le site redemande la connexion. Attends l’utilisateur si ADE renvoie awaiting-login, une autorisation manquante ou une restauration incertaine.',
     'Observe librement en lecture seule ; les écritures sont réservées à tester_manifeste_connecteur(panierReel:true), avec sonde bornée et restauration. Aucune commande finale ni paiement.',
     'Exécute recette-fictive puis recette-portail selon leurs prérequis, livre le même connecteur seulement après validation native. Ne marque aucune étape toi-même.',
     'Si le même diagnostic persiste après correction, conserve le brouillon et indique le code natif précis ; ne masque pas une limite du moteur par un catalogue partiel.'

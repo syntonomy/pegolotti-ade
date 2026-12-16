@@ -37,6 +37,12 @@ export type SupplierPortalRenderedObservation = {
   structure: { selector: string; text: string }[]
   links: { reference: string; url: string; queryKeys: string[]; label: string }[]
   searches: { reference: string; name: string; label: string }[]
+  // The site's own sign-in links and buttons; following one navigates or clicks it once and never types credentials.
+  signInLinks?: { reference: string; url: string; label: string }[]
+  // The page is where the site's own sign-in redirects ended, in a hidden window.
+  followedSignIn?: true
+  // With needs-login: the address the owner's sign-in window opens on.
+  loginPage?: string
   responses: SupplierPortalRenderedResponse[]
   limits: { truncated: boolean; unavailableResponses: boolean; nonReadRequestsBlocked: boolean }
 }
@@ -46,4 +52,6 @@ export type SupplierPortalObservationContext = {
   scope: string
   signal: AbortSignal
   isCurrent: () => boolean
+  // `url` keeps the query of the page that asked to sign in; it is never returned or logged.
+  onSignInPage?: (page: { page: string; url: string }) => void
 }

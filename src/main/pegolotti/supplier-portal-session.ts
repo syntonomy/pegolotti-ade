@@ -10,13 +10,13 @@ import {
   type SupplierPortalPolicy
 } from './supplier-portal-browser-policy'
 import { session, type BrowserWindow, type Session, type WebContents } from 'electron'
-import { supplierPortalPartition } from './supplier-portal-linked-handoff'
+import type { SupplierPortalPost } from './supplier-portal-http-request'
+import { mayNavigateSupplierPortal, supplierPortalPartition } from './supplier-portal-origin'
 import {
-  supplierPortalForm,
-  supplierPortalJson,
-  type SupplierPortalPost
-} from './supplier-portal-http-request'
-import { mayNavigateSupplierPortal, sameSupplierOrigin } from './supplier-portal-origin'
+  supplierPortalCartPost,
+  supplierPortalFormRead,
+  supplierPortalJsonPost
+} from './supplier-portal-post-request'
 import { createSupplierPortalWindow } from './supplier-portal-window'
 import { supplierPortalWindowNavigation } from './supplier-login-challenge-providers'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
@@ -35,6 +35,7 @@ import type {
 } from '../../shared/supplier-portal-rendered-observation'
 import { createSupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
 import { signInSupplierPortalAutomatically } from './supplier-portal-automatic-login'
+import { followSupplierSignIn, type HiddenSignInPorts } from './supplier-portal-sign-in-follow'
 import { readSupplierPortalRenderedMarkup } from './supplier-portal-rendered-markup'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
@@ -156,7 +157,8 @@ export class SupplierPortalSession {
   async openLogin(
     onReturn: () => void,
     observe?: (window: BrowserWindow) => void,
-    externalObserver?: SupplierPortalExternalLoginObserver
+    externalObserver?: SupplierPortalExternalLoginObserver,
+    startUrl?: string
   ): Promise<void> {
     const external = this.extension.provider
     if (external) {
@@ -171,23 +173,32 @@ export class SupplierPortalSession {
       },
       createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity, true),
       onReturn,
-      observe
+      observe,
+      startUrl
     })
   }
 
+  private readonly hiddenSignIn = (): HiddenSignInPorts => ({
+    origin: this.policy.origin,
+    lifetime: this.lifetime.signal,
+    unavailable: () =>
+      this.extension.provider ? 'unsupported' : this.login || this.pages.size ? 'busy' : null,
+    access: this.access,
+    slot: { current: () => this.login, assign: (login) => void (this.login = login) },
+    createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity)
+  })
+
   readonly signInAutomatically = () =>
     signInSupplierPortalAutomatically({
-      origin: this.policy.origin,
-      lifetime: this.lifetime.signal,
+      ...this.hiddenSignIn(),
       credential: this.options?.storedCredential,
-      unavailable: () =>
-        this.extension.provider ? 'unsupported' : this.login || this.pages.size ? 'busy' : null,
-      access: this.access,
       loginDestination: this.loginDestination,
-      slot: { current: () => this.login, assign: (login) => void (this.login = login) },
-      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity),
       mayNavigate: this.mayNavigate
     })
+
+  /** Hidden and never shown: loads a page of the site and lets its own sign-in redirects run. */
+  readonly followSignIn = (url: string, control?: string) =>
+    followSupplierSignIn(this.hiddenSignIn(), url, control)
 
   readonly persistSession = () => this.access.persistVerifiedSession()
   readonly takeCapturedSignIn = () => this.access.signInCapture.take()
@@ -209,6 +220,7 @@ export class SupplierPortalSession {
       (value) => this.policy.readUrl(value),
       this.mayNavigate,
       this.openReadOnlyPage.bind(this),
+      this.followSignIn,
       observedReadPath
     )
     return this.rendered.observe(request, context)
@@ -274,23 +286,15 @@ export class SupplierPortalSession {
   }
 
   postReadForm(path: string, form: URLSearchParams): Promise<Response> {
-    const url = sameSupplierOrigin(path, this.policy.origin)
-    const allowed = url && !url.search && !url.hash && this.policy.formReadPaths?.has(url.pathname)
-    return this.request(allowed ? url : null, supplierPortalForm(form, false))
+    return this.request(...supplierPortalFormRead(this.policy, path, form))
   }
 
   postCart(path: string, form: URLSearchParams): Promise<Response> {
-    const candidate = this.policy.cartUrl?.(path)
-    const origin = this.policy.cartOrigin ?? this.policy.origin
-    const url = candidate && !candidate.hash ? sameSupplierOrigin(candidate.href, origin) : null
-    return this.request(url, supplierPortalForm(form, this.policy.cartFollowGetRedirects ?? true))
+    return this.request(...supplierPortalCartPost(this.policy, path, form))
   }
 
   async postJson(path: string, body: unknown): Promise<Response> {
-    const url = sameSupplierOrigin(path, this.policy.cartOrigin ?? this.policy.origin)
-    const allowed =
-      url && !url.search && !url.hash && this.policy.jsonPostPaths?.includes(url.pathname)
-    return this.request(allowed ? url : null, supplierPortalJson(body))
+    return this.request(...supplierPortalJsonPost(this.policy, path, body))
   }
 
   private async request(

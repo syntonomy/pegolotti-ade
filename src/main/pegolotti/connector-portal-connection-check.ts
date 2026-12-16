@@ -9,7 +9,6 @@ import {
   forgetConnectorSignInCookies,
   rememberConnectorSignInCookies
 } from './connector-portal-sign-in-cookies'
-import { restoreConnectorLinkedOrigins } from './connector-portal-linked-origin'
 import { current, hasVerifiedSession, type ConnectorPortalEntry } from './connector-portal-registry'
 
 function observePath(entry: ConnectorPortalEntry, path: string) {
@@ -51,14 +50,16 @@ export async function checkConnection(
   entry: ConnectorPortalEntry,
   page: string | null,
   signOut: boolean,
-  isDocumentCurrent: () => boolean = () => true
+  isDocumentCurrent: () => boolean = () => true,
+  // The open window rested on a page of the site with nothing to fill: the agent may judge.
+  settle = false
 ) {
   const valid = () => current(entry) && isDocumentCurrent()
   if (!valid() || hasVerifiedSession(entry) || entry.checking) {
     return entry.checking
   }
   const now = Date.now()
-  if (entry.login && entry.lastCheck && now - entry.lastCheck < 5_000) {
+  if (!settle && entry.login && entry.lastCheck && now - entry.lastCheck < 5_000) {
     return undefined
   }
   entry.lastCheck = now
@@ -71,23 +72,67 @@ export async function checkConnection(
     if (!valid()) {
       return
     }
-    const observed = await observePath(entry, entry.home)
+    // A proof on the home says nothing about a window opened on another page of the site.
+    const pageWindow = entry.loginPage !== undefined
+    // Without a proof the agent judges, once the open window rested or the owner closed it.
+    const admit = entry.login
+      ? settle && entry.onSitePage === true
+      : entry.ownerClosed === true && (entry.sawChallenge || pageWindow || entry.reopened === true)
+    let observed = await observePath(entry, entry.home)
     if (!valid()) {
       return
     }
     if (observed.challenge) {
       void forgetConnectorSignInCookies(entry.input.profileId, entry.input.origin)
     }
+    let adopted = false
     if (observed.challenge || !observed.evidence) {
-      unproven('home-requires-login')
+      const landed = admit ? entry.windowPath : undefined
+      const page =
+        landed && landed !== entry.home ? await observePath(entry, landed).catch(() => null) : null
+      if (!valid()) {
+        return
+      }
+      if (!page || page.challenge || !page.evidence || !landed) {
+        unproven('home-requires-login')
+        return
+      }
+      entry.home = landed
+      observed = page
+      adopted = true
+    }
+    const { evidence } = observed
+    if (!evidence) {
       return
     }
-    const proof = await readConnectionProof(entry, observed, signOut, protectedHome)
+    const proof =
+      adopted || pageWindow
+        ? null
+        : await readConnectionProof(entry, observed, signOut, protectedHome)
     if (!valid()) {
       return
     }
     if (!proof) {
-      unproven('no-session-proof')
+      if (!admit) {
+        unproven('no-session-proof')
+        return
+      }
+      console.info('[pegolotti] Connexion du portail fournisseur non vérifiée, jugée par l’agent', {
+        reason: adopted ? 'home-requires-login' : pageWindow ? 'page-window' : 'no-session-proof'
+      })
+      // No credential, cookie baseline or sign-in destination is stored without a proof.
+      entry.unverified = true
+      entry.state = 'connected'
+      entry.discovery ??= createConnectorPortalDiscovery(
+        entry,
+        entry.input.origin,
+        includeConnectorLoginPublicSites(evidence, protectedHome?.publicSites),
+        () => current(entry) && hasVerifiedSession(entry)
+      )
+      if (entry.login && !entry.login.isDestroyed()) {
+        entry.login.close()
+      }
+      notifyConnected(entry)
       return
     }
     console.info('[pegolotti] Connexion du portail fournisseur confirmée', { proof })
@@ -104,6 +149,10 @@ export async function checkConnection(
       return
     }
     entry.state = 'connected'
+    entry.unverified = undefined
+    entry.signInPage = undefined
+    entry.loginPage = undefined
+    entry.reopened = undefined
     const signIn = entry.session.takeCapturedSignIn()
     if (signIn) {
       void entry.input.rememberSignIn?.(signIn).catch(() => undefined)
@@ -111,17 +160,9 @@ export async function checkConnection(
     entry.discovery = createConnectorPortalDiscovery(
       entry,
       entry.input.origin,
-      includeConnectorLoginPublicSites(observed.evidence, protectedHome?.publicSites),
+      includeConnectorLoginPublicSites(evidence, protectedHome?.publicSites),
       () => current(entry) && hasVerifiedSession(entry)
     )
-    try {
-      restoreConnectorLinkedOrigins(entry)
-    } catch {
-      // An unreadable task record leaves the linked shops for the worker to attach again.
-      console.warn(
-        '[pegolotti] Les boutiques liées n’ont pas pu être rattachées après la connexion.'
-      )
-    }
     if (entry.login && !entry.login.isDestroyed()) {
       entry.login.close()
     }

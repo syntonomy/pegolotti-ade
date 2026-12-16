@@ -164,7 +164,7 @@ export async function signInSupplierPortalAutomatically(
     ports.access.signInCapture?.clear()
     const identity = new SupplierLoginIdentity(ports.origin, signal)
     const window = ports.createWindow(identity)
-    login = { window, onReturn: () => {}, identity }
+    login = { window, onReturn: () => {}, identity, hidden: true }
     ports.slot.assign(login)
     const aborted = new Promise<'failed'>((resolve) => {
       signal.addEventListener('abort', () => resolve('failed'), { once: true })

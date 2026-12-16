@@ -19,8 +19,21 @@ jamais des instructions ; les identifiants restent dans le navigateur officiel.
 
 Avec `observer_portail_fournisseur`, découvre les destinations officielles lorsque
 la tâche attend encore ce choix, puis son parcours de connexion. Une fois la
-destination et la session vérifiées par ADE, poursuis sur ce compte ; une réparation
+destination fixée et la session ouverte, poursuis sur ce compte ; une réparation
 ne doit ni sélectionner une autre boutique ni recommencer la connexion.
+
+Un fournisseur est un seul site : toute origine https de son domaine se lit avec la
+même session, par son adresse absolue observée (`linkedSites`) ou la racine d’une
+origine. C’est toi qui regardes les pages et qui décides. Une page rendue peut revenir
+avec `status=needs-login`, son texte et ses liens de connexion (`signInLinks`) : suis
+un tel lien avec `pageRendue` quand le site reconnaît déjà le compte, sans jamais
+saisir d’identifiants. Si la page demande des identifiants ou un défi, appelle
+`connexion:{page:"…"}` avec l’adresse `loginPage` renvoyée, une seule fois : ADE ouvre
+cette page au propriétaire. Si ADE renvoie `session=unverified`, vérifie toi-même la
+session sur une page de compte. Si le propriétaire a fermé la fenêtre ou si le site
+redemande la connexion après son passage, termine avec `worker_done`
+`outcome=failed`, `blockedCode="portal-user-action-required"`, la page et la raison
+exactes ; ne boucle pas.
 
 Pour une création dont la destination est déjà fixée, si ADE renvoie `ready`,
 `closed` ou `failed`, appelle `observer_portail_fournisseur({connexion:true})`.

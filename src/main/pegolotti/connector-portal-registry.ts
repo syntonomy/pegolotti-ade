@@ -4,7 +4,6 @@ import type { CapturedSupplierSignIn } from './supplier-login-credential-capture
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
-import { rememberConnectorIdentityOrigins } from './connector-portal-identity-origins'
 import { forgetConnectorSignInCookies } from './connector-portal-sign-in-cookies'
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import type {
@@ -25,20 +24,7 @@ export type ConnectorPortalRequest = {
   storedCredential?: SupplierPortalSessionOptions['storedCredential']
   // Receives the owner's sign-in once the portal proved the session; must not throw values.
   rememberSignIn?: (signIn: CapturedSupplierSignIn) => Promise<unknown>
-  // Same-site shops admitted earlier in this task, restored once the session is verified again.
-  linkedOrigins?: readonly ConnectorLinkedOriginRecord[]
-  onLinkedOriginAdmitted?: (record: ConnectorLinkedOriginRecord) => void
-  // Same-site identity hosts seen earlier in this task, kept apart from the linked shops.
-  identityOrigins?: readonly string[]
-  onIdentityOriginsObserved?: (origins: readonly string[]) => void
-  // Latest linked shops and identity hosts saved in the task, read again at each verification.
-  readLinkedRecords?: () => {
-    linkedOrigins: readonly ConnectorLinkedOriginRecord[]
-    identityOrigins: readonly string[]
-  } | null
 }
-
-export type ConnectorLinkedOriginRecord = { origin: string; url: string; sourceUrl: string }
 
 export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationSession> & {
   input: ConnectorPortalRequest
@@ -63,10 +49,20 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   homeResolved?: true
   login?: SupplierPortalLoginHandle
   commercial?: SupplierCommercialResolution
-  // Linked shop whose identity provider asked the owner to interact; connexion:true shows it.
-  linkedInteraction?: string
-  // Linked shop whose window the owner closed: only the owner shows it again.
-  linkedClosed?: string
+  // Connected without a deterministic proof: the agent judges the session on an account page.
+  unverified?: true
+  // The sign-in window sits on a loaded page of the supplier's site that is not a sign-in page.
+  onSitePage?: boolean
+  // The page that window rests on, and since when, while nothing is being typed.
+  rest?: { page: string; since: number }
+  // Read path of the primary-origin page that window shows.
+  windowPath?: string
+  // Latest page of the site that ended on a credential form; `url` keeps its query in memory only.
+  signInPage?: { page: string; url: string }
+  // The current or last sign-in window was opened over a session that was already connected.
+  reopened?: true
+  // Address the current or last sign-in window was opened on, when it was not the sign-in destination.
+  loginPage?: string
 }
 
 export const portals = new Map<string, ConnectorPortalEntry>()
@@ -122,11 +118,11 @@ export function prepareConnectorPortal(
     entry.input = input
     if (owner) {
       entry.ownerClosed = false
-      entry.linkedClosed = undefined
     }
     return entry
   }
-  const ownerClosed = !owner && entry?.ownerClosed === true && !hasVerifiedSession(entry)
+  const ownerClosed =
+    !owner && entry?.ownerClosed === true && (!hasVerifiedSession(entry) || entry.unverified)
   if (entry) {
     release(entry)
   }
@@ -135,29 +131,18 @@ export function prepareConnectorPortal(
       release(other)
     }
   }
-  const created: ConnectorPortalEntry = {
+  entry = {
     input,
     ...createConnectorObservationSession(input),
     state: 'ready',
     sawChallenge: false,
     ...(ownerClosed && { ownerClosed })
   }
-  created.linked.bind({
-    verified: () => hasVerifiedSession(created),
-    identity: (origins) => rememberConnectorIdentityOrigins(created, origins)
-  })
-  entry = created
   portals.set(key, entry)
   return entry
 }
 export function hasVerifiedSession(entry: ConnectorPortalEntry): boolean {
   return entry.state === 'connected' || entry.state === 'resume-failed'
-}
-
-/** Linked shops attached by the task's live verified session, for workflow source checks. */
-export function readConnectorPortalLinkedOrigins(profileId: string, taskId: string): string[] {
-  const entry = portals.get(portalKey(profileId, taskId))
-  return entry && current(entry) && hasVerifiedSession(entry) ? [...entry.linked.origins] : []
 }
 
 export function expireConnectorPortalSession(

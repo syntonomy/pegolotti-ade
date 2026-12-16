@@ -4,6 +4,7 @@ import type { connectorPortalToolInput } from './pegolotti-codex-connector-porta
 import type { createConnectorPortalDiscovery } from '../pegolotti/connector-portal-discovery'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import { readPreparedConnectorPortalState } from '../pegolotti/connector-portal-registry'
+import { CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS } from '../pegolotti/connector-onboarding-worker'
 import {
   inspectConnectorPublicPortal,
   openPreparedConnectorPortal,
@@ -25,13 +26,8 @@ export async function readConnectorPage(
   discovery: Pick<ReturnType<typeof createConnectorPortalDiscovery>, 'readEvidence'>,
   path: string | undefined,
   current: () => boolean,
-  documentsOnly: boolean,
-  attachLinked?: (address: string) => Promise<unknown>
+  documentsOnly: boolean
 ) {
-  // An absolute address names a same-site shop: it is attached under the same checks first.
-  if (path && !path.startsWith('/') && attachLinked) {
-    await attachLinked(path)
-  }
   const page = await discovery.readEvidence(path, current)
   return documentsOnly
     ? { path: page.path, links: page.links.map(({ path }) => path), scripts: page.scripts }
@@ -62,7 +58,7 @@ export async function invokeConnectorObservationAction(
               code: 'portal-session-unverified',
               next: { tool: 'observer_portail_fournisseur', arguments: { connexion: true } },
               instruction:
-                'Appelle connexion:true pour vérifier la session existante ou ouvrir la connexion officielle. renouveler:true relit une observation et ne connecte pas le portail. Attends l’utilisateur seulement si ADE renvoie awaiting-login.'
+                'Appelle connexion:true : ADE contrôle la session ou ouvre la fenêtre de connexion au propriétaire. renouveler:true ne connecte pas le portail.'
             })
           }
         : unavailable
@@ -75,7 +71,6 @@ export async function invokeConnectorObservationAction(
       {
         siteRef: sitePublic.siteRef,
         select: sitePublic.selectionner,
-        attach: sitePublic.rattacher,
         observedAddress: sitePublic.adresseObservee
       },
       signal,
@@ -84,23 +79,24 @@ export async function invokeConnectorObservationAction(
     return isCurrent() ? { success: true, text: JSON.stringify(result) } : unavailable
   }
   if (connexion) {
-    const result = await openPreparedConnectorPortal(profileId, taskId, signal, isCurrent)
-    const waiting =
-      'ownerClosed' in result
-        ? {
-            instruction:
-              'Le propriétaire a fermé la fenêtre de connexion sans connexion vérifiée. Ne rappelle pas connexion:true : termine avec worker_done outcome=failed, blockedCode="portal-user-action-required". ADE reprend seul quand le propriétaire rouvre le portail et se connecte.'
-          }
-        : result.state === 'awaiting-login' &&
-          ('linkedOrigin' in result
-            ? {
-                instruction:
-                  'Le propriétaire termine la connexion de la boutique liée dans la fenêtre ouverte par ADE. Rappelle connexion:true pour suivre son état, puis relance la lecture de cette boutique.'
-              }
-            : {
-                instruction:
-                  'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE détecte cette connexion et te relance seul : ne fais pas demander au propriétaire de la confirmer.'
-              })
+    const result = await openPreparedConnectorPortal(
+      profileId,
+      taskId,
+      signal,
+      isCurrent,
+      connexion === true ? undefined : connexion.page
+    )
+    const instruction =
+      'ownerClosed' in result && 'session' in result
+        ? `Le propriétaire a fermé la fenêtre de connexion ; ADE ne la rouvre pas. ${CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS}`
+        : 'ownerClosed' in result
+          ? 'Le propriétaire a fermé la fenêtre de connexion sans connexion vérifiée. Ne rappelle pas connexion : termine avec worker_done outcome=failed, blockedCode="portal-user-action-required". Indique la page et la raison. ADE reprend seul quand le propriétaire rouvre le portail et se connecte.'
+          : result.state === 'awaiting-login'
+            ? 'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE te relance seul dès que la fenêtre quitte le formulaire : ne fais pas demander au propriétaire de la confirmer.'
+            : 'session' in result
+              ? CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS
+              : undefined
+    const waiting = instruction && { instruction }
     return isCurrent()
       ? { success: true, text: JSON.stringify({ ...result, ...waiting }) }
       : unavailable

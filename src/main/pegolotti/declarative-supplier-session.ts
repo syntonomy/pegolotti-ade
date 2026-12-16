@@ -50,13 +50,12 @@ export class DeclarativeSupplierSession extends SupplierPortalSession {
     this.discoveredCategoryPaths = discoveredCategoryPaths
     this.onProgramFailure = options?.onProgramFailure
     this.linked = createDeclarativeLinkedOriginAccess({
-      profileId,
-      partition: id,
       manifest,
       signal: this.lifetime.signal,
       usesNativeSession: this.usesNativeSession,
       restoreNativeSession: () => this.access.restoreNativeSession(),
       persistNativeSession: () => this.access.persistNativeSession(),
+      followSignIn: (url) => this.followSignIn(url),
       probe: async (address) => {
         await (await super.read(address)).body?.cancel()
       }

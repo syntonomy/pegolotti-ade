@@ -1,6 +1,6 @@
 import type { BrowserWindow, Session, WebContents } from 'electron'
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
-import { sameSupplierOrigin } from './supplier-portal-origin'
+import { sameSupplierOrigin, sameSupplierSite } from './supplier-portal-origin'
 import { openTemporarySupplierBrowser } from './supplier-preview-browser-state'
 import { prepareSupplierPreviewPage } from './supplier-portal-preview-page'
 import { registerSupplierReadOnlyRequest } from './supplier-portal-readonly-registry'
@@ -50,11 +50,7 @@ async function openPage(
   }
 
   const origin = new URL(url).origin
-  const origins = [
-    origin,
-    ...(state.policy.resourceOrigins ?? []),
-    ...(beforeOpen ? (state.policy.navigationOrigins ?? []) : [])
-  ]
+  const origins = [origin, ...(state.policy.resourceOrigins ?? [])]
   const cookieOrigins = options.identity
     ? [origin, new URL(options.identity.authorizeUrl).origin]
     : [origin]
@@ -75,11 +71,12 @@ async function openPage(
     supplierName: state.policy.name,
     options,
     signal,
-    allowResource: (value, type) =>
-      origins.some((candidate) => {
-        const resource = sameSupplierOrigin(value, candidate)
-        return resource !== null && allowResource(resource, type)
-      }),
+    allowResource: (value, type) => {
+      const resource =
+        origins.map((candidate) => sameSupplierOrigin(value, candidate)).find(Boolean) ??
+        (beforeOpen ? sameSupplierSite(value, state.policy.origin) : null)
+      return Boolean(resource && allowResource(resource, type))
+    },
     onClosed: () => {
       observationClosed?.()
       unregister?.()

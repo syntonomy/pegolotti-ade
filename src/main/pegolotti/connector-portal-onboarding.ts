@@ -1,11 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import { checkConnection, notifyConnected } from './connector-portal-connection-check'
-import { createConnectorPortalLoginObserver } from './connector-portal-login-observation'
 import {
-  authenticateConnectorLinkedOrigin,
-  openConnectorLinkedInteraction
-} from './connector-portal-linked-origin'
+  CONNECTOR_PORTAL_REST_MS,
+  createConnectorPortalLoginObserver
+} from './connector-portal-login-observation'
+import { ConnectorPortalAgentActionError } from './connector-portal-observation-errors'
+import { connectorPathKey, connectorSiteUrl } from './connector-portal-origin-scope'
 import {
   portals,
   portalKey,
@@ -16,13 +17,8 @@ import {
   type ConnectorPortalEntry,
   type ConnectorPortalRequest
 } from './connector-portal-registry'
+export { prepareConnectorPortal, expireConnectorPortalSession } from './connector-portal-registry'
 export {
-  prepareConnectorPortal,
-  expireConnectorPortalSession,
-  readConnectorPortalLinkedOrigins
-} from './connector-portal-registry'
-export {
-  attachConnectorLinkedPortal,
   inspectConnectorPublicPortal,
   observeConnectorRenderedPortal
 } from './connector-portal-agent-observation'
@@ -54,33 +50,36 @@ async function signInWithSavedCredential(entry: ConnectorPortalEntry): Promise<b
 }
 
 /** The owner's own opening, the only one that shows a window the owner closed again. */
-export function openConnectorPortal(input: ConnectorPortalRequest): Promise<void> {
-  return openPortal(input, true)
+export async function openConnectorPortal(input: ConnectorPortalRequest): Promise<void> {
+  await openPortal(input, true)
 }
 
-async function openPortal(input: ConnectorPortalRequest, owner: boolean): Promise<void> {
-  const reopened = owner && connectorPortalClosedByOwner(input.profileId, input.taskId)
+/** Resolves 'unopened' when a page the agent named could not be shown; the session it started from stays. */
+async function openPortal(
+  input: ConnectorPortalRequest,
+  owner: boolean,
+  page?: string
+): Promise<void | 'unopened'> {
   const entry = prepareConnectorPortal(input, owner)
   if (!entry) {
     return
   }
+  const before = hasVerifiedSession(entry)
+    ? { state: entry.state, unverified: entry.unverified, resumed: entry.resumed }
+    : undefined
+  // The owner returns to the page that asked for credentials; so does the agent's own request.
+  const startUrl =
+    page ?? (owner && (entry.unverified || entry.loginPage) ? entry.signInPage?.url : undefined)
   if (hasVerifiedSession(entry)) {
-    const linked = owner ? entry.linkedInteraction : undefined
-    if (linked) {
-      const lifetime = entry.session.access.lifetime
-      void authenticateConnectorLinkedOrigin(entry, linked, lifetime, () => current(entry), true)
-        .then(() => {
-          // The worker stopped when the owner closed this shop; the owner's sign-in resumes it.
-          if (reopened) {
-            entry.resumed = undefined
-            notifyConnected(entry)
-          }
-        })
-        // The worker's next connexion:true reports the outcome.
-        .catch(() => undefined)
+    if (!page && !(owner && entry.unverified)) {
+      notifyConnected(entry)
+      return
     }
-    notifyConnected(entry)
-    return
+    entry.state = 'awaiting-login'
+    entry.unverified = undefined
+    entry.resumed = undefined
+    entry.sawChallenge = false
+    entry.onSitePage = false
   }
   if (!owner && entry.ownerClosed) {
     return
@@ -91,29 +90,42 @@ async function openPortal(input: ConnectorPortalRequest, owner: boolean): Promis
   }
   const opened = entry
   opened.state = 'opening'
+  opened.loginPage = startUrl
+  opened.reopened = before ? true : undefined
   try {
-    if ((await signInWithSavedCredential(opened)) || !current(opened)) {
+    if (!startUrl && ((await signInWithSavedCredential(opened)) || !current(opened))) {
       return
     }
     opened.state = 'opening'
     const observer = createConnectorPortalLoginObserver(opened, checkConnection)
-    await opened.session.openLogin(() => {}, observer.native, observer.external)
+    await opened.session.openLogin(() => {}, observer.native, observer.external, startUrl)
   } catch {
-    if (current(opened) && !hasVerifiedSession(opened)) {
-      opened.state = 'failed'
+    if (!current(opened) || hasVerifiedSession(opened)) {
+      return
     }
+    if (startUrl && before) {
+      Object.assign(opened, before, { loginPage: undefined })
+      return 'unopened'
+    }
+    opened.state = 'failed'
   }
 }
 
-function ownerClosedResult(entry: ConnectorPortalEntry, linkedOrigin?: string) {
+const closedByOwnerNow = (entry: ConnectorPortalEntry) =>
+  entry.ownerClosed === true && (!hasVerifiedSession(entry) || entry.unverified === true)
+
+function portalResult(entry: ConnectorPortalEntry) {
   return {
-    state: linkedOrigin ? ('awaiting-login' as const) : entry.state,
+    state: entry.state,
     origin: entry.origin,
     entryPath: entry.home,
-    authenticationRequired: false,
-    ...(linkedOrigin && { linkedOrigin }),
-    ownerClosed: true as const
+    authenticationRequired: entry.sawChallenge && !hasVerifiedSession(entry),
+    ...(hasVerifiedSession(entry) && entry.unverified && { session: 'unverified' as const })
   }
+}
+
+function ownerClosedResult(entry: ConnectorPortalEntry) {
+  return { ...portalResult(entry), authenticationRequired: false, ownerClosed: true as const }
 }
 
 // Settles the checks the owner's close started before deciding the window stays closed.
@@ -121,48 +133,55 @@ async function closedByOwner(entry: ConnectorPortalEntry): Promise<boolean> {
   while (entry.ownerClosed && !hasVerifiedSession(entry) && entry.checking) {
     await entry.checking
   }
-  return entry.ownerClosed === true && !hasVerifiedSession(entry)
+  return closedByOwnerNow(entry)
 }
 
-/** A worker's connexion:true: it waits on the owner's window and never reopens one the owner closed. */
+// The owner's window opens only on a page of the site this session observed.
+function observedSignInPage(entry: ConnectorPortalEntry, page: string): string {
+  const url = connectorSiteUrl(page, entry.origin)
+  const known = url && !url.search && !url.hash
+  if (known && entry.signInPage?.page === url.origin + url.pathname) {
+    return entry.signInPage.url
+  }
+  if (known && entry.paths.has(connectorPathKey(entry.origin, url))) {
+    return url.href
+  }
+  throw new ConnectorPortalAgentActionError(
+    'Cette page n’a pas été observée sur le site du fournisseur. Utilise l’adresse loginPage renvoyée par pageRendue, ou connexion:true.'
+  )
+}
+
+/** A worker's connexion: it waits on the owner's window and never reopens one the owner closed. */
 export async function openPreparedConnectorPortal(
   profileId: string,
   taskId: string,
   signal?: AbortSignal,
-  isCurrent = () => true
+  isCurrent = () => true,
+  page?: string
 ) {
   const entry = portals.get(portalKey(profileId, taskId))
   if (!entry || !current(entry)) {
     throw new Error('La demande de connexion a changé.')
   }
-  const linked = hasVerifiedSession(entry) ? entry.linkedInteraction : undefined
-  if (linked && signal) {
-    if (entry.linkedClosed === linked) {
-      return ownerClosedResult(entry, linked)
-    }
-    // The verified account stays; only the linked shop's identity step is shown to the owner.
-    const result = await openConnectorLinkedInteraction(
-      entry,
-      linked,
-      signal,
-      () => current(entry) && isCurrent()
-    )
-    return entry.linkedClosed === linked ? ownerClosedResult(entry, linked) : result
-  }
+  const startUrl = page === undefined ? undefined : observedSignInPage(entry, page)
   const closed = await closedByOwner(entry)
   if (!current(entry) || !isCurrent()) {
     throw new Error('La demande de connexion a changé.')
   }
-  if (closed) {
+  if (closed || (startUrl && entry.ownerClosed)) {
     return ownerClosedResult(entry)
   }
-  if (!entry.login || entry.login.isDestroyed()) {
-    await openPortal(entry.input, false)
+  if (startUrl || !entry.login || entry.login.isDestroyed()) {
+    if ((await openPortal(entry.input, false, startUrl)) === 'unopened') {
+      throw new ConnectorPortalAgentActionError(
+        'ADE n’a pas pu ouvrir cette page au propriétaire (chargement impossible). La session en place est conservée : relis la page, ou termine en indiquant cette page et cette raison.'
+      )
+    }
   } else if (!hasVerifiedSession(entry)) {
     // A window that opened already signed in may have produced no new page to observe.
     void checkConnection(entry, null, false)
   }
-  const deadline = Date.now() + 120_000
+  const started = Date.now()
   while (
     signal &&
     !signal.aborted &&
@@ -171,34 +190,41 @@ export async function openPreparedConnectorPortal(
     !hasVerifiedSession(entry) &&
     entry.state !== 'closed' &&
     entry.state !== 'failed' &&
-    Date.now() < deadline
+    Date.now() < started + 120_000
   ) {
     await delay(250, undefined, { signal })
+  }
+  // A page the agent named that showed no form for the whole wait: the agent judges it.
+  if (
+    startUrl &&
+    signal &&
+    !signal.aborted &&
+    entry.state === 'awaiting-login' &&
+    !entry.sawChallenge &&
+    entry.rest &&
+    Date.now() - entry.rest.since >= CONNECTOR_PORTAL_REST_MS &&
+    entry.login &&
+    !entry.login.isDestroyed()
+  ) {
+    await checkConnection(entry, null, false, undefined, true)
   }
   const closedMeanwhile = await closedByOwner(entry)
   if (signal?.aborted || !current(entry) || !isCurrent()) {
     throw new Error('La demande de connexion a changé.')
   }
-  if (closedMeanwhile) {
-    return ownerClosedResult(entry)
-  }
-  return {
-    state: entry.state,
-    origin: entry.origin,
-    entryPath: entry.home,
-    authenticationRequired: entry.sawChallenge && !hasVerifiedSession(entry)
-  }
+  return closedMeanwhile ? ownerClosedResult(entry) : portalResult(entry)
 }
 
-/** The owner closed the sign-in window, or a linked shop's, with no proven sign-in. */
+/** The owner closed the sign-in window with no proven sign-in: only the owner opens it again. */
 export function connectorPortalClosedByOwner(profileId: string, taskId: string): boolean {
   const entry = portals.get(portalKey(profileId, taskId))
-  if (!entry || !current(entry)) {
-    return false
-  }
-  return hasVerifiedSession(entry)
-    ? entry.linkedClosed !== undefined && entry.linkedClosed === entry.linkedInteraction
-    : entry.ownerClosed === true
+  return Boolean(entry && current(entry) && closedByOwnerNow(entry))
+}
+
+/** Connected without a deterministic proof: the agent judges, and recovery never assumes a sign-in. */
+export function connectorPortalSessionUnverified(profileId: string, taskId: string): boolean {
+  const entry = portals.get(portalKey(profileId, taskId))
+  return Boolean(entry && current(entry) && hasVerifiedSession(entry) && entry.unverified)
 }
 
 export function readConnectorPortalStatus(

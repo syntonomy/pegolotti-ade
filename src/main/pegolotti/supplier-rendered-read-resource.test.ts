@@ -26,6 +26,6 @@ it('keeps rendered requests inside declared GET reads and separate static assets
   expect(permits('/assets/theme.js?add=1', 'script')).toBe(false)
   expect(permits('/api/cart.js', 'xhr')).toBe(false)
   expect(permits('https://static.example.com/theme.css?v=3', 'stylesheet')).toBe(true)
-  expect(permits('https://outside.example.com/theme.css?v=3', 'stylesheet')).toBe(false)
+  expect(permits('https://outside.example.net/theme.css?v=3', 'stylesheet')).toBe(false)
   expect(permits('/panier?action=show', 'webSocket')).toBe(false)
 })

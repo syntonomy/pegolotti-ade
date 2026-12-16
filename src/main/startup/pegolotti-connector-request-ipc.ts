@@ -30,12 +30,7 @@ import {
   refreshPegolottiConnectorActivation
 } from './pegolotti-connector-activation'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
-import {
-  recordConnectorCommercialSelection,
-  readConnectorTaskLinkedRecords,
-  recordConnectorIdentityOrigins,
-  recordConnectorLinkedOrigin
-} from '../pegolotti/connector-commercial-selection'
+import { recordConnectorCommercialSelection } from '../pegolotti/connector-commercial-selection'
 import { startConnectorTask } from '../pegolotti/connector-onboarding-worker'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 import { requestPegolottiConnectorReview } from './pegolotti-connector-review-request'
@@ -78,13 +73,6 @@ export async function openPegolottiConnectorPortal(
     ...pegolottiConnectorPortalSignIn(profileId, request.origin, request.name, isCurrent),
     onDestinationSelected: (candidate: Parameters<typeof recordConnectorCommercialSelection>[3]) =>
       recordConnectorCommercialSelection(runtime, taskId, request.seedOrigin, candidate, isCurrent),
-    linkedOrigins: request.linkedOrigins,
-    onLinkedOriginAdmitted: (linked: Parameters<typeof recordConnectorLinkedOrigin>[2]) =>
-      recordConnectorLinkedOrigin(runtime, taskId, linked, isCurrent),
-    identityOrigins: request.identityOrigins,
-    onIdentityOriginsObserved: (origins: readonly string[]) =>
-      recordConnectorIdentityOrigins(runtime, taskId, request.origin, origins, isCurrent),
-    readLinkedRecords: () => readConnectorTaskLinkedRecords(runtime, taskId, request.origin),
     onConnected: async () => {
       const fresh = await connectorPortalRequest(runtime, profileId, getLogs, taskId)
       if (!fresh) {

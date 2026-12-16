@@ -11,14 +11,18 @@ description: >-
 ## Prérequis
 
 Lis `consulter_contrat_connecteur({etape:"recette-portail"})`. La recette fictive doit
-avoir réussi pour le même manifeste et la tentative courante. ADE doit confirmer
-la session du fournisseur ; ne déplace pas la destination ni le compte pour
-contourner un échec.
+avoir réussi pour le même manifeste et la tentative courante. La session du
+fournisseur doit être ouverte : ADE la confirme, ou te la confie avec
+`session=unverified` et tu la vérifies sur une page de compte. Ne déplace pas la
+destination ni le compte pour contourner un échec.
 
 Après un redémarrage, appelle `observer_portail_fournisseur({connexion:true})` pour
 revérifier la session persistante. `ready` ou `closed` ne signifient pas que
 l’utilisateur doit se reconnecter ; attends seulement un retour natif
-`awaiting-login` ou une autorisation manquante. Si une ancienne route n’est plus
+`awaiting-login` ou une autorisation manquante. Si une page redemande des
+identifiants, appelle `connexion:{page:"…"}` une fois, puis termine avec
+`portal-user-action-required`, la page et la raison exactes si le site les redemande
+encore. Si une ancienne route n’est plus
 dans les liens observés de la session, relis l’accueil puis ses catégories parentes
 avec les outils natifs pour retrouver le lien avant de l’observer.
 

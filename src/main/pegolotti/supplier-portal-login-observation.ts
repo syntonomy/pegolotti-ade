@@ -20,7 +20,10 @@ export const supplierPortalLoginObservation = `(() => {
     ${supplierPortalSignOutPath}.test(url.pathname) || url.searchParams.has(${JSON.stringify(supplierPortalSignOutQuery)});
   const signsIn = ({ url }) => ${connectorChallengePath}.test(url.pathname) || ${signInLinkPath}.test(url.pathname);
   const hosts = (matches) => [...new Set(matches.map(({ url }) => url.hostname))].slice(0, 16);
+  const focus = document.activeElement;
   return {
+    editing: !!focus && (focus.tagName === 'TEXTAREA' || (focus.tagName === 'INPUT' &&
+      !/^(?:search|hidden|checkbox|radio|submit|button|image|reset|file|range|color)$/i.test(focus.type))),
     challenge: !!document.querySelector('input[type="password"],input[autocomplete="one-time-code"]'),
     signOut: links.some((link) => signsOut(link) && link.url.origin === window.location.origin && (
       typeof link.node.checkVisibility === 'function'
@@ -35,6 +38,7 @@ const hostList = z.array(z.string().max(253)).max(16)
 export const supplierPortalLoginFlags = z.strictObject({
   challenge: z.boolean(),
   signOut: z.boolean(),
+  editing: z.boolean().optional(),
   signOutHosts: hostList.optional(),
   signInHosts: hostList.optional()
 })
@@ -43,6 +47,8 @@ export type SupplierPortalLoginObservation = {
   url: string
   challenge: boolean
   signOut: boolean
+  /** The focus sits in a field the owner may be filling (a code, an identifier). */
+  editing?: boolean
   /** Hosts of logout links or forms on the page, visible or not; absent where a producer cannot tell. */
   signOutHosts?: string[]
 }
