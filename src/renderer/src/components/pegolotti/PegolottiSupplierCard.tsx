@@ -13,6 +13,7 @@ import {
   isPegolottiLiveSupplierId,
   type PegolottiSupplier
 } from '../../../../shared/pegolotti'
+import { PegolottiSupplierHome } from './conversations/PegolottiSupplierHome'
 import type { PegolottiSupplierOverviewRecords } from '../../../../shared/pegolotti-supplier-records'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
 import { PegolottiChatButton } from './PegolottiChatButton'
@@ -198,12 +199,22 @@ export function PegolottiSupplierCard({
           ))}
         </TabsList>
         <TabsContent value="overview" className={panelClass}>
-          <PegolottiSupplierOverview
-            supplier={supplier}
-            orderCount={orderCount}
-            invoiceCount={invoiceCount}
-            onOpenTab={setTab}
-          />
+          {profileTab && supplierId && api ? (
+            <PegolottiSupplierHome
+              api={api}
+              supplierId={supplierId}
+              hasCatalogue={hasCatalogue}
+              recentOrders={records?.recentOrders}
+              orderCount={orderCount}
+            />
+          ) : (
+            <PegolottiSupplierOverview
+              supplier={supplier}
+              orderCount={orderCount}
+              invoiceCount={invoiceCount}
+              onOpenTab={setTab}
+            />
+          )}
           {active && supplierId && <PegolottiSupplierQualityNotice supplierId={supplierId} />}
           <div className="flex flex-wrap gap-2 empty:hidden">
             {archived && connectorLifecycle}

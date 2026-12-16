@@ -32690,7 +32690,19 @@
       "watchAgent": "Search and price watch",
       "assistantAgent": "Assistant",
       "home": "Home",
-      "info": "Info"
+      "info": "Info",
+      "supplierHome": {
+        "cart": "Current cart",
+        "emptyCart": "This supplier’s cart is empty.",
+        "readingCart": "Reading the cart…",
+        "openCart": "View the cart",
+        "total": "Total",
+        "references": "{{count}} references",
+        "orders": "Recent orders",
+        "orderCount": "{{count}} orders",
+        "orderNumber": "No. {{reference}}",
+        "order": "Order"
+      }
     }
   },
   "skills": {
