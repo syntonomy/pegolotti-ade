@@ -29,30 +29,30 @@ export function usePegolottiConversationSeen(
   const [seen, setSeen] = useState<Seen>(() => readSeen(key))
   useEffect(() => setSeen(readSeen(key)), [key])
 
+  // A conversation first met is read as it stands; the open one is read as it moves.
+  const moved = useMemo(
+    () =>
+      conversations.filter(
+        ({ botId, lastActiveAt }) =>
+          seen[botId] === undefined || (botId === activeBotId && seen[botId] < lastActiveAt)
+      ),
+    [conversations, activeBotId, seen]
+  )
   useEffect(() => {
-    setSeen((current) => {
-      let next: Record<string, number> | undefined
-      for (const { botId, lastActiveAt } of conversations) {
-        // A conversation first met is read as it stands; the open one is read as it moves.
-        if (
-          current[botId] === undefined ||
-          (botId === activeBotId && current[botId] < lastActiveAt)
-        ) {
-          next ??= { ...current }
-          next[botId] = lastActiveAt
-        }
-      }
-      if (!next) {
-        return current
-      }
-      try {
-        localStorage.setItem(key, JSON.stringify(next))
-      } catch {
-        // Unread marks then last for this window only.
-      }
-      return next
-    })
-  }, [conversations, activeBotId, key])
+    if (moved.length === 0) {
+      return
+    }
+    const next = {
+      ...seen,
+      ...Object.fromEntries(moved.map(({ botId, lastActiveAt }) => [botId, lastActiveAt]))
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch {
+      // Unread marks then last for this window only.
+    }
+    setSeen(next)
+  }, [moved, seen, key])
 
   return useMemo(
     () =>
