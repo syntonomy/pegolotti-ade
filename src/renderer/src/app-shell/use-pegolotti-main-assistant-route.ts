@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
@@ -26,16 +34,19 @@ function activeAssistantScope(state: ReturnType<typeof useAppStore.getState>): s
   ])
 }
 
-/** What a conversation shows beside it until the person or its agent opens another screen. */
-function conversationProfile(bot: Bot): PegolottiVisibleRoute {
+/** A conversation's profile tabs; the first shows until the person or its agent opens another. */
+function conversationProfileTabs(bot: Bot): PegolottiVisibleRoute[] {
   const supplierId = pegolottiSupplierAgentSupplierId(bot)
   return supplierId
-    ? {
-        surface: 'suppliers',
+    ? (['suppliers', 'catalogue', 'orders', 'prices'] as const).map((destination) => ({
+        surface: destination,
         extensionsOrigin: null,
-        supplierFocus: { destination: 'suppliers', supplierId }
-      }
-    : { surface: 'store', extensionsOrigin: null }
+        supplierFocus: { destination, supplierId }
+      }))
+    : (['store', 'preparation', 'orders'] as const).map((surface) => ({
+        surface,
+        extensionsOrigin: null
+      }))
 }
 
 export function usePegolottiMainAssistantRoute(
@@ -117,6 +128,15 @@ export function usePegolottiMainAssistantRoute(
     }
   }, [mainAssistantPageOpen, profileId, ready, selectMainAssistant, switching])
 
+  const conversationTabs = useMemo(
+    () =>
+      mainAssistantPageOpen && conversations && bot && hosted
+        ? conversationProfileTabs(bot).filter(({ surface }) =>
+            allowsPegolottiCommercialRoute(surface, commercialAccess)
+          )
+        : undefined,
+    [mainAssistantPageOpen, conversations, bot, hosted, commercialAccess]
+  )
   const openConversation = useCallback(
     (conversationBot: Bot): void => {
       if (conversationBot.pegolottiManagedRole === 'main-assistant') {
@@ -165,6 +185,8 @@ export function usePegolottiMainAssistantRoute(
       mainAssistantPageOpen && bot && hosted
         ? { botId: bot.id, hostId: bot.hostId, sessionId }
         : undefined,
+    conversationTabs,
+    openConversationTab: showAssistantWorkArea,
     assistantWorkArea:
       mainAssistantPageOpen &&
       workArea &&
@@ -172,7 +194,7 @@ export function usePegolottiMainAssistantRoute(
       allowsPegolottiCommercialRoute(workArea.route.surface, commercialAccess)
         ? workArea.route
         : mainAssistantPageOpen && conversations && bot && hosted
-          ? conversationProfile(bot)
+          ? conversationTabs?.[0]
           : undefined
   }
 }
