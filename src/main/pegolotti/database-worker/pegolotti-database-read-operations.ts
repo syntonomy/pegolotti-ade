@@ -55,6 +55,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'purchaseStatistics',
     'habitualNeeds',
     'listProducts',
+    'mainOffers',
     'product',
     'catalogueProductTarget'
   ],

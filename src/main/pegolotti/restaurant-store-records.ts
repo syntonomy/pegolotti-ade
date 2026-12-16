@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import {
   PEGOLOTTI_PROPOSAL_KINDS,
   storeOfferProvenance,
@@ -48,13 +49,7 @@ export function readStoreProducts(db: Database, query: string): PegolottiStorePr
     .prepare(`
     SELECT product.id, product.name, product.searchName, product.unit, product.createdAt,
       EXISTS (SELECT 1 FROM restaurantProductOffers AS offer
-        WHERE offer.productId = product.id AND offer.endedAt IS NULL) AS hasSupplierReference,
-      (SELECT coalesce(catalogue.document, offer.offerWhenLinked)
-        FROM restaurantProductOffers AS offer
-        LEFT JOIN supplierCatalogueProducts AS catalogue
-          ON catalogue.supplierId = offer.supplierId AND catalogue.id = offer.supplierProductId
-        WHERE offer.productId = product.id AND offer.endedAt IS NULL
-        ORDER BY offer.kind = 'exact' DESC, offer.linkedAt LIMIT 1) AS mainOffer
+        WHERE offer.productId = product.id AND offer.endedAt IS NULL) AS hasSupplierReference
     FROM restaurantProducts AS product
     WHERE product.mergedInto IS NULL AND (
       instr(product.searchName, ?) > 0 OR EXISTS (
@@ -67,11 +62,27 @@ export function readStoreProducts(db: Database, query: string): PegolottiStorePr
     .filter(isVisibleStoreProduct)
     .map((row) => ({
       ...readProductRow(row),
-      hasSupplierReference: row.hasSupplierReference === 1,
-      ...(typeof row.mainOffer === 'string' && {
-        mainOffer: readPegolottiCatalogueProduct(row.mainOffer)
-      })
+      hasSupplierReference: row.hasSupplierReference === 1
     }))
+}
+
+/** Each article's main supplier reference, its exact one first, as the catalogue has it now. */
+export function readStoreMainOffers(db: Database): Record<string, PegolottiCatalogueProduct> {
+  const offers: Record<string, PegolottiCatalogueProduct> = {}
+  const rows = db
+    .prepare(`
+    SELECT offer.productId, coalesce(catalogue.document, offer.offerWhenLinked) AS document
+    FROM restaurantProductOffers AS offer
+    LEFT JOIN supplierCatalogueProducts AS catalogue
+      ON catalogue.supplierId = offer.supplierId AND catalogue.id = offer.supplierProductId
+    WHERE offer.endedAt IS NULL
+    ORDER BY offer.kind = 'exact' DESC, offer.linkedAt
+  `)
+    .all()
+  for (const row of rows) {
+    offers[String(row.productId)] ??= readPegolottiCatalogueProduct(row.document)
+  }
+  return offers
 }
 
 export function createStoreProduct(

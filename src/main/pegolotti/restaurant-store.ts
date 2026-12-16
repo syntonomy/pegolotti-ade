@@ -20,6 +20,7 @@ import {
   createStoreProduct,
   isVisibleStoreProduct,
   readProduct,
+  readStoreMainOffers,
   readStoreProducts,
   renameStoreProduct
 } from './restaurant-store-records'
@@ -131,6 +132,10 @@ export class RestaurantStore {
 
   listProducts(query = ''): PegolottiStoreProduct[] {
     return this.read((db) => readStoreProducts(db, query))
+  }
+
+  mainOffers() {
+    return this.read(readStoreMainOffers)
   }
 
   product(productId: string): PegolottiStoreProductDetails | null {
