@@ -40,8 +40,13 @@ Pour chaque lecteur, conserve les liens de preuve : identifiants de références
 variantes, catégories, pagination, prix et base fiscale. Couvre toutes les pages et
 catégories observées ; ne présente pas un échantillon comme catalogue complet.
 Déclare dans `reads` les dépendances supplémentaires, y compris les XHR/fetch de
-lecture requis par `broker.render`. Une route doit avoir été observée et rester dans
-le périmètre du contrat.
+lecture requis par `broker.render`. Une route doit avoir été lue pendant la découverte
+et rester dans le périmètre du contrat : le programme livré lit en GET, avec les
+cookies de session, les adresses déclarées dans `programs.<rôle>.reads` sur l’origine
+du manifeste ou ses `linkedOrigins` (même domaine). Seuls les noms de connexion,
+d’écriture ou de validation y restent fermés. Une adresse sur un autre domaine, ou une
+API qui exige un en-tête `Authorization`, n’est pas lisible par le programme livré :
+livre les autres capacités, déclare celle-ci indisponible et rends son adresse exacte.
 
 Une projection DOM bornée peut masquer le lien de suite situé en fin d’une page
 longue. Dans ce cas, vérifie la pagination dans la réponse complète disponible,
@@ -58,7 +63,7 @@ sont publiés. Les champs du schéma courant doivent traverser la recette et
 l’import ; les placer dans une propriété non admise ne les conserve pas.
 
 Pour plusieurs fiches HTTP indépendantes, utilise `broker.readMany(chemins)` par
-lots d’au plus 12 chemins observés : le moteur effectue au plus trois GET à la fois
+lots d’au plus 12 chemins du site : le moteur effectue au plus trois GET à la fois
 et rend les réponses dans l’ordre des chemins. Les autorisations et budgets de
 `broker.read` restent applicables à chaque lecture. Le programme reste synchrone ;
 `Promise.all` n’est pas disponible. Garde `broker.read` pour une dépendance dont le

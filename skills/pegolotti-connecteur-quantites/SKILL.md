@@ -15,7 +15,7 @@ formats et scripts déjà lus ; il conserve les observations et les tests ADE.
 
 ## Examiner les sources
 
-1. **Fiche et variante exacte.** Depuis un lien observé, lis la fiche avec
+1. **Fiche et variante exacte.** Lis la fiche par son adresse avec
    `observer_portail_fournisseur({chemin:"/…"})`. Repère l’unité vendue, la variante,
    le formulaire d’ajout, le champ quantité, ses attributs `min`, `step`, `max`, les
    attributs de données et les textes de conditionnement. Examine aussi les données
@@ -24,14 +24,14 @@ formats et scripts déjà lus ; il conserve les observations et les tests ADE.
    pas à lui seul la quantité minimale commandable.
 2. **Contrôles du panier.** Lis le panier authentifié et les contrôles de quantité
    de ses lignes : attributs, boutons plus/moins, messages et contraintes propres à
-   chaque référence. Pour une page JavaScript, lis le DOM avec `pageRendue` sur un
-   chemin observé. Compare les sources fiche et panier ; une valeur générique du
+   chaque référence. Pour une page JavaScript, lis la page chargée et ses échanges
+   réseau avec `pageRendue`. Compare les sources fiche et panier ; une valeur générique du
    thème peut être remplacée par une règle de produit ou de variante.
-3. **API et scripts observés.** Examine les réponses de lecture et les scripts
-   externes référencés avec `script`. Recherche les champs de minimum, de pas et
+3. **API et scripts.** Examine les réponses réseau de `pageRendue` et les scripts
+   du site avec `script` (tranches avec `scriptOffset`, recherche avec `recherche`). Recherche les champs de minimum, de pas et
    de multiples ainsi que la logique des boutons et de validation, par exemple
    `minimal_quantity`, `minimum_quantity`, `quantity_wanted`, `step` ou `multiple`.
-   Suis uniquement les chemins et paramètres réellement observés. Une règle de
+   Appuie-toi sur les chemins et paramètres que le site emploie réellement. Une règle de
    thème ne vaut pour la référence que si le parcours l’applique effectivement.
 4. **Règles et refus du serveur.** Lis les conditions globales ou par catégorie et
    les refus déjà renvoyés par le portail ou la sonde native. Relie chaque règle à

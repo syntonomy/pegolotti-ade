@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { pegolottiConnectorIdentity } from './pegolotti-connector-identity'
 import { isConnectorOrderSubmission } from './pegolotti-connector-order-submission'
 import {
   connectorHtmlSelectorSchema,
@@ -17,6 +18,22 @@ function isConnectorPath(value: string): boolean {
 }
 
 export const loginPath = z.string().max(240).refine(isConnectorPath)
+// A linked shop's page qualified by its origin, without query or fragment.
+export const linkedPagePath = z
+  .string()
+  .max(480)
+  .refine((value) => {
+    const url = URL.parse(value)
+    return (
+      url !== null &&
+      value === url.origin + url.pathname &&
+      url.pathname.length <= 240 &&
+      isConnectorPath(url.pathname) &&
+      pegolottiConnectorIdentity.origin.safeParse(url.origin).success
+    )
+  })
+// A workflow source: a primary path, or a linked shop's page qualified by its origin.
+export const observedPath = z.union([loginPath, linkedPagePath])
 export const route = loginPath.refine(
   (value) => value !== '/' && !value.split('/').some((segment) => reservedSegment.test(segment))
 )

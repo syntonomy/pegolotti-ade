@@ -3,9 +3,17 @@ import {
   connectorProgramRoles,
   type ConnectorProgramRole
 } from '../../shared/pegolotti-connector-program'
-import { isConnectorReadPath } from './connector-portal-route-policy'
+import {
+  isConnectorReadPath,
+  isConnectorSideEffectPath,
+  isConnectorSignInPath
+} from './connector-portal-route-policy'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { isPrestaShopCategoryPath } from '../../shared/pegolotti-connector-routes'
+import {
+  connectorRouteOrigin,
+  type ConnectorLinkedRouteRole
+} from '../../shared/pegolotti-connector-linked-site'
 import { prestaShopProductPath } from './prestashop-cart-routes'
 
 function matchesProgramPath(path: string, value: string, maximumIdentifierLength: number): boolean {
@@ -22,26 +30,50 @@ function matchesProgramPath(path: string, value: string, maximumIdentifierLength
   )
 }
 
-function basePaths(manifest: PegolottiDeclarativeSupplierManifest, role: ConnectorProgramRole) {
-  const { routes } = manifest
+/** Base addresses of a role, each keyed by the origin its manifest route is served from. */
+function baseAddresses(
+  manifest: PegolottiDeclarativeSupplierManifest,
+  role: ConnectorProgramRole
+): string[] {
+  const { routes, origin } = manifest
+  const on = (route: ConnectorLinkedRouteRole, path: string | undefined) =>
+    path === undefined ? [] : [connectorRouteOrigin(manifest, route) + path]
   switch (role) {
     case 'catalogue':
-      return [routes.catalogue, ...(manifest.prestashopCatalogue?.categoryPaths ?? [])]
+      return [
+        ...on('catalogue', routes.catalogue),
+        ...(manifest.prestashopCatalogue?.categoryPaths ?? []).map((path) => origin + path)
+      ]
     case 'offer':
-      return [manifest.dispatchOffer?.path]
+      return manifest.dispatchOffer ? [origin + manifest.dispatchOffer.path] : []
     case 'cartChange':
-      return [routes.cart]
+      return on('cart', routes.cart)
     case 'orderConditions':
       return [
-        routes.cart,
-        manifest.checkout?.state === 'supported' ? manifest.checkout.reviewPath : undefined
+        ...on('cart', routes.cart),
+        ...(manifest.checkout?.state === 'supported' ? [origin + manifest.checkout.reviewPath] : [])
       ]
+    case 'invoices':
+      return routes.invoices ? [origin + routes.invoices] : []
     case 'account':
     case 'cart':
-    case 'invoices':
     case 'orders':
-      return [routes[role]]
+      return on(role, routes[role])
   }
+}
+
+/** Resolves bare paths on the primary origin; absolute addresses may name a declared linked shop. */
+export function connectorManifestReadOrigin(
+  manifest: Pick<PegolottiDeclarativeSupplierManifest, 'origin' | 'linkedOrigins'>,
+  value: string
+): URL | null {
+  for (const origin of [manifest.origin, ...(manifest.linkedOrigins ?? [])]) {
+    const url = sameSupplierOrigin(value, origin)
+    if (url) {
+      return url
+    }
+  }
+  return null
 }
 
 export function connectorProgramReadUrl(
@@ -49,11 +81,13 @@ export function connectorProgramReadUrl(
   role: ConnectorProgramRole,
   value: string
 ): URL | null {
-  const url = sameSupplierOrigin(value, manifest.origin)
+  const url = connectorManifestReadOrigin(manifest, value)
   if (!url || url.hash || url.href.length > 2000) {
     return null
   }
-  const catalogue = role === 'catalogue' ? manifest.prestashopCatalogue : undefined
+  // A linked shop is read only through its declared reads and the routes it serves.
+  const linked = url.origin !== manifest.origin
+  const catalogue = role === 'catalogue' && !linked ? manifest.prestashopCatalogue : undefined
   if (catalogue && url.pathname === catalogue.indexPath) {
     return !url.search && isConnectorReadPath(url.pathname) ? url : null
   }
@@ -65,6 +99,7 @@ export function connectorProgramReadUrl(
       : null
   }
   const checkout =
+    !linked &&
     role === 'orderConditions' &&
     manifest.checkout?.state === 'supported' &&
     url.pathname === manifest.checkout.reviewPath &&
@@ -76,7 +111,12 @@ export function connectorProgramReadUrl(
     prestaShopProductPath(url.href, manifest.origin) &&
     isConnectorReadPath(url.pathname.slice(0, url.pathname.lastIndexOf('/') + 1))
   )
-  if (!checkout && !nativeProduct && !isConnectorReadPath(url.pathname)) {
+  // A delivered program reads any GET address it declares; only sign-in, write and validation names stay closed.
+  if (
+    !checkout &&
+    !nativeProduct &&
+    (isConnectorSignInPath(url.pathname) || isConnectorSideEffectPath(url.pathname))
+  ) {
     return null
   }
   const parameters = [...url.searchParams]
@@ -85,7 +125,8 @@ export function connectorProgramReadUrl(
   }
   const program = manifest.programs?.[role]
   const declared = program?.reads?.some(
-    ({ path, queryParameters = {} }) =>
+    ({ path, origin = manifest.origin, queryParameters = {} }) =>
+      origin === url.origin &&
       matchesProgramPath(path, url.pathname, nativeProduct ? 240 : 160) &&
       parameters.length === Object.keys(queryParameters).length &&
       parameters.every(
@@ -105,7 +146,7 @@ export function connectorProgramReadUrl(
         ? manifest.dispatchOffer?.referenceParameter
         : undefined
   const base =
-    basePaths(manifest, role).includes(url.pathname) &&
+    baseAddresses(manifest, role).includes(url.origin + url.pathname) &&
     (!parameters.length ||
       (parameters.length === 1 &&
         ((query && parameters[0]?.[0] === query && (parameters[0]?.[1].length ?? 0) <= 240) ||
@@ -116,6 +157,7 @@ export function connectorProgramReadUrl(
   }
   if (
     manifest.prestashopCart &&
+    !linked &&
     ['cart', 'cartChange', 'orderConditions'].includes(role) &&
     url.pathname === manifest.routes.cart &&
     !url.search

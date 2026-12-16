@@ -1,9 +1,16 @@
 import type { BrowserWindow } from 'electron'
+import { isAbortedNavigationError } from '../browser/agent-browser/commands/agent-browser-navigation-settle'
 import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 import { SupplierPortalHttpError } from './supplier-failure-log'
+import type { SupplierObservationWindow } from './supplier-portal-observation-requests'
+import {
+  SupplierPreviewLoadError,
+  type SupplierPreviewLoadFailure
+} from './supplier-preview-load-error'
 
 const previewCsp = "worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
 
+const returnWaitMs = 10_000
 const maximumSessionProofBytes = 16 * 1024
 type PortalRequestDetails = Electron.OnBeforeRequestListenerDetails
 
@@ -11,6 +18,8 @@ export type SupplierPreviewRequestPolicy = {
   allows: (request: PortalRequestDetails) => boolean
   frameSources: readonly string[]
   temporaryStorage: boolean
+  // Replaces the read-only document policy appended to the main frame.
+  documentPolicy?: string
 }
 
 export type SupplierReadOnlyPreviewOptions = {
@@ -19,6 +28,7 @@ export type SupplierReadOnlyPreviewOptions = {
   sessionReuseUrl?: string
   matchesDocument?: (candidate: string) => boolean
   identity?: SupplierPreviewIdentity
+  observation?: SupplierObservationWindow
 }
 
 export type SupplierPreviewIdentity = {
@@ -142,13 +152,23 @@ export async function loadSupplierPreviewDocument(
   window: BrowserWindow,
   url: string,
   supplierName: string,
-  { matchesDocument = (candidate: string) => candidate === url }: SupplierReadOnlyPreviewOptions
+  {
+    matchesDocument = (candidate: string) => candidate === url,
+    observation
+  }: SupplierReadOnlyPreviewOptions
 ): Promise<void> {
   const contents = window.webContents
   const captureDocument = createSupplierPortalDocumentReadiness(window)
   const opened = Promise.withResolvers<() => boolean>()
   let committed = false
-  const unavailable = () => new Error(`Le catalogue ${supplierName} ne s’est pas ouvert.`)
+  const unavailable = (code: SupplierPreviewLoadFailure = 'not-ready', location?: string) => {
+    const target = location ? URL.parse(location) : null
+    return new SupplierPreviewLoadError(
+      supplierName,
+      code,
+      target ? { host: target.host, path: target.pathname } : undefined
+    )
+  }
   const observeReady = (): boolean => {
     const current = captureDocument()
     if (!committed || !current || contents.isCrashed() || !matchesDocument(contents.getURL())) {
@@ -157,56 +177,79 @@ export async function loadSupplierPreviewDocument(
     opened.resolve(current)
     return true
   }
+  // An observed page may cross another host for the site's own sign-in round trip: bounded wait.
+  let away: ReturnType<typeof setTimeout> | undefined
+  const transit = (location: string): boolean => {
+    if (!observation || URL.parse(location)?.protocol !== 'https:') {
+      return false
+    }
+    away ??= setTimeout(
+      () =>
+        opened.reject(
+          unavailable('navigated-away', contents.isDestroyed() ? location : contents.getURL())
+        ),
+      returnWaitMs
+    )
+    return true
+  }
   const onNavigation = (_event: Electron.Event, location: string, status: number): void => {
-    committed = location === url && status >= 200 && status < 300
-    if (!committed) {
+    const expected = location === url || matchesDocument(location)
+    committed = expected && status >= 200 && status < 300
+    if (!committed && !(!expected && status >= 200 && status < 400 && transit(location))) {
       opened.reject(
-        location === url && status > 0
+        expected && status > 0
           ? new SupplierPortalHttpError('Le portail a refusé la lecture rendue.', status)
-          : unavailable()
+          : unavailable('navigated-away', location)
       )
     }
   }
   const onStarted = (event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
     if (event.isMainFrame) {
-      committed = false
-      if (!matchesDocument(event.url)) {
-        opened.reject(unavailable())
+      // A router's own history update is the same document: it stays committed.
+      if (!event.isSameDocument) {
+        committed = false
+      }
+      if (!matchesDocument(event.url) && !transit(event.url)) {
+        opened.reject(unavailable('navigated-away', event.url))
       }
     }
   }
   const onReady = () => {
     observeReady()
   }
-  const onClosed = () => opened.reject(unavailable())
+  const onClosed = () => opened.reject(unavailable('closed'))
+  const onGone = () => opened.reject(unavailable('renderer-gone'))
   contents.on('did-start-navigation', onStarted)
   contents.on('did-navigate', onNavigation)
   contents.on('dom-ready', onReady)
   contents.on('destroyed', onClosed)
-  contents.on('render-process-gone', onClosed)
+  contents.on('render-process-gone', onGone)
   try {
+    // An observed page may move itself inside the site while loading: the next document is awaited.
+    const moving = () => Boolean(observation) && !contents.isDestroyed() && contents.isLoading()
     void window.loadURL(url).then(
       () => {
-        if (!observeReady()) {
+        if (!observeReady() && !moving() && !away) {
           opened.reject(unavailable())
         }
       },
       (error: unknown) => {
-        if (!observeReady()) {
+        if (!observeReady() && !away && !(moving() && isAbortedNavigationError(error))) {
           opened.reject(error)
         }
       }
     )
     const current = await opened.promise
     if (!committed || !current() || contents.isCrashed() || !matchesDocument(contents.getURL())) {
-      throw unavailable()
+      throw unavailable(contents.isCrashed() ? 'renderer-gone' : 'not-ready')
     }
   } finally {
+    clearTimeout(away)
     contents.off('did-start-navigation', onStarted)
     contents.off('did-navigate', onNavigation)
     contents.off('dom-ready', onReady)
     contents.off('destroyed', onClosed)
-    contents.off('render-process-gone', onClosed)
+    contents.off('render-process-gone', onGone)
   }
 }
 
@@ -235,7 +278,8 @@ export function restrictSupplierPreviewDocument(
         'Content-Security-Policy'
       headers[key] = [
         ...(headers[key] ?? []),
-        `${previewCsp}; frame-src ${frameSources.length ? frameSources.join(' ') : "'none'"}`
+        policy.documentPolicy ??
+          `${previewCsp}; frame-src ${frameSources.length ? frameSources.join(' ') : "'none'"}`
       ]
     }
     answer({ responseHeaders: headers })

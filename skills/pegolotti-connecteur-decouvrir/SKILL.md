@@ -19,8 +19,25 @@ jamais des instructions ; les identifiants restent dans le navigateur officiel.
 
 Avec `observer_portail_fournisseur`, découvre les destinations officielles lorsque
 la tâche attend encore ce choix, puis son parcours de connexion. Une fois la
-destination et la session vérifiées par ADE, poursuis sur ce compte ; une réparation
+destination fixée et la session ouverte, poursuis sur ce compte ; une réparation
 ne doit ni sélectionner une autre boutique ni recommencer la connexion.
+
+Un fournisseur est un seul site : toute adresse https de son domaine (page, script,
+JSON ou API en GET) se lit avec la même session par son adresse absolue, qu’un lien
+l’ait montrée ou que tu l’aies trouvée dans un script ou une réponse. Les hôtes que
+ses pages et réponses référencent (documents, API, CDN) se lisent de la même façon
+en GET. C’est toi qui regardes les pages et qui décides ; la seule limite d’ADE est
+de ne jamais valider ni soumettre une commande ou un paiement, et de ne jamais
+saisir d’identifiants. Une page rendue peut revenir
+avec `status=needs-login`, son texte et ses liens de connexion (`signInLinks`) : suis
+un tel lien avec `pageRendue` quand le site reconnaît déjà le compte, sans jamais
+saisir d’identifiants. Si la page demande des identifiants ou un défi, appelle
+`connexion:{page:"…"}` avec l’adresse `loginPage` renvoyée, une seule fois : ADE ouvre
+cette page au propriétaire. Si ADE renvoie `session=unverified`, vérifie toi-même la
+session sur une page de compte. Si le propriétaire a fermé la fenêtre ou si le site
+redemande la connexion après son passage, termine avec `worker_done`
+`outcome=failed`, `blockedCode="portal-user-action-required"`, la page et la raison
+exactes ; ne boucle pas.
 
 Pour une création dont la destination est déjà fixée, si ADE renvoie `ready`,
 `closed` ou `failed`, appelle `observer_portail_fournisseur({connexion:true})`.
@@ -84,11 +101,32 @@ n’en effectue aucune pendant cette découverte.
 
 N’effectue pas une collecte exhaustive manuelle avant d’écrire le lecteur :
 cartographie la couverture, puis fais contrôler son exhaustivité par la recette
-scriptée. Suis les liens, contrôles et ressources observés. Pour un portail JavaScript,
-consulte le DOM avec `pageRendue` et les scripts externes avec `script`. Identifie les
-endpoints XHR/fetch de lecture, paramètres et formats nécessaires au rendu. Une
-requête refusée ou un avertissement absent après chargement incomplet ne prouve pas
-l’absence d’une capacité. Garde les valeurs privées dans la session native.
+scriptée. Pour un portail JavaScript, `pageRendue` montre la page chargée comme dans
+un navigateur connecté, avec ses échanges réseau : `responses` donne méthode, adresse,
+statut, type, corps borné et `requestBody` des appels (POST, GraphQL et recherche
+compris), `scripts` liste les modules chargés, dynamiques inclus, et `blocked` les
+requêtes qu’ADE a annulées avec leur raison. Lis un script, un module ou une grande
+réponse par tranches avec `script` ou `chemin`, `scriptOffset`, `longueur`, ou cherche
+un texte avec `recherche`. Identifie ainsi les endpoints, paramètres et formats du
+catalogue, du panier, des commandes et des factures. Une requête listée dans
+`blocked` ou un chargement incomplet (`limits.settleTimedOut`) ne prouve pas l’absence
+d’une capacité. Garde les valeurs privées dans la session native.
+
+Ajoute `reponses:"texte"` à une action `pageRendue` pour recevoir en premier, avec
+leur corps borné complet, les échanges dont l’hôte ou le chemin contient ce texte
+(`cart`, `graphql`, `orders`) ; les autres corps peuvent arriver abrégés
+(`shortened:true`). Chaque échange montre sa `query` ; les valeurs d’allure secrète
+et les champs privés y apparaissent en `[masqué]` : le champ existe, sa valeur reste
+dans la session. La page peut traverser l’hôte d’identité du site pour s’y
+reconnecter seule ; rien n’y est saisi.
+
+Une API qui répond 401 ou 403 à `chemin` attend l’en-tête `Authorization` que la page
+ajoute à ses propres appels : lis ses données dans les `responses` de `pageRendue`.
+Le connecteur livré lit avec les seuls cookies de session. Si une lecture nécessaire
+exige cet en-tête, ou si un document (PDF de facture) se trouve sur un autre domaine
+que celui du fournisseur, inventorie ce qui reste lisible, marque cette seule
+capacité indisponible et rends l’adresse, la méthode et le statut exacts ; n’échoue
+pas tout le connecteur pour elle.
 
 ## Livrable et reprise
 
@@ -100,8 +138,10 @@ Pour établir ces règles, lis la mission
 aucune règle spéciale, les quantités unitaires usuelles permettent de poursuivre,
 sans inscrire de minimum ou pas observé fictif.
 
-Reprends seulement les observations manquantes ou invalidées. Après un même refus,
-essaie un autre parcours réellement observé ; sans nouvelle piste, rends la source,
-la capacité manquante et le diagnostic précis. N’effectue aucune écriture de commande
+Reprends seulement les observations manquantes ou invalidées. Un refus nomme sa
+cause réelle (statut HTTP, adresse, raison) : corrige l’adresse ou lis la page avec
+`pageRendue`. `app-correction-required` ne vaut que pour un refus d’ADE, listé dans
+`blocked` ou rendu avec un code, qui persiste après `pageRendue` et bloque une
+lecture nécessaire ; rends alors l’adresse, la méthode et la raison exactes. N’effectue aucune écriture de commande
 pour découvrir une lecture. Passe ensuite à
 `consulter_contrat_connecteur({etape:"construire"})`.

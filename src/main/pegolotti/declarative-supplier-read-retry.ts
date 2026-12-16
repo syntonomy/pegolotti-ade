@@ -1,5 +1,8 @@
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
-import { connectorProgramReadUrl } from './connector-program-read-route'
+import {
+  connectorManifestReadOrigin,
+  connectorProgramReadUrl
+} from './connector-program-read-route'
 import { isConnectorDocumentReadPath, isConnectorReadPath } from './connector-portal-route-policy'
 import { prestaShopDocumentLink, prestaShopHistoryPage } from './prestashop-document-routes'
 import { prestaShopProductPath } from './prestashop-cart-routes'
@@ -9,8 +12,13 @@ export function canRetryDeclarativeSupplierRead(
   url: URL
 ): boolean {
   const { routes, checkout, prestashopCatalogue: catalogue } = manifest
+  const programmed = () =>
+    (['account', 'catalogue', 'orders', 'invoices', 'offer'] as const).some(
+      (role) =>
+        manifest.programs?.[role] && connectorProgramReadUrl(manifest, role, url.href) !== null
+    )
   if (
-    url.origin !== manifest.origin ||
+    connectorManifestReadOrigin(manifest, url.href)?.origin !== url.origin ||
     url.hash ||
     /(?:^|[/._-])(?:new|nouveau|nouvelle|draft|brouillon|passercommande|selectclient|authentication|authorization)/i.test(
       url.pathname
@@ -28,6 +36,9 @@ export function canRetryDeclarativeSupplierRead(
     )
   ) {
     return false
+  }
+  if (url.origin !== manifest.origin) {
+    return programmed()
   }
   if (
     catalogue &&
@@ -60,8 +71,5 @@ export function canRetryDeclarativeSupplierRead(
   ) {
     return true
   }
-  return (['account', 'catalogue', 'orders', 'invoices', 'offer'] as const).some(
-    (role) =>
-      manifest.programs?.[role] && connectorProgramReadUrl(manifest, role, url.href) !== null
-  )
+  return programmed()
 }

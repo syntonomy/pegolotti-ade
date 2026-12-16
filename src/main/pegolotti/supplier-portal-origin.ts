@@ -1,4 +1,10 @@
+import { createHash } from 'node:crypto'
 import { getDomain } from 'tldts'
+
+export function supplierPortalPartition(profileId: string, partition: string): string {
+  const profileKey = createHash('sha256').update(profileId).digest('hex')
+  return `persist:pegolotti-${partition}-${profileKey}`
+}
 
 export function sameSupplierOrigin(value: string, origin: string): URL | null {
   const url = URL.parse(value, origin)
@@ -7,12 +13,23 @@ export function sameSupplierOrigin(value: string, origin: string): URL | null {
     : null
 }
 
-export function mayNavigateSupplierPortal(
-  policy: { origin: string; navigationOrigins?: readonly string[] },
-  url: string
-): boolean {
-  return [policy.origin, ...(policy.navigationOrigins ?? [])].some(
-    (origin) => sameSupplierOrigin(url, origin) !== null
+/** Any https origin of the supplier's registrable domain, on the default port. */
+export function sameSupplierSite(value: string, origin: string): URL | null {
+  const url = URL.parse(value, origin)
+  const site = supplierSite(origin)
+  return url?.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    site !== null &&
+    supplierSite(url.origin) === site
+    ? url
+    : null
+}
+
+export function mayNavigateSupplierPortal(policy: { origin: string }, url: string): boolean {
+  return (
+    sameSupplierOrigin(url, policy.origin) !== null || sameSupplierSite(url, policy.origin) !== null
   )
 }
 

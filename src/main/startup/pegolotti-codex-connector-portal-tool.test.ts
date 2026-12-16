@@ -69,7 +69,7 @@ vi.mock('./pegolotti-connector-coordinator-snapshot', () => ({
   readPegolottiCoordinatorSnapshot: fixture.snapshot
 }))
 vi.mock('../pegolotti/connector-portal-onboarding', () => ({
-  getConnectorPortalDiscovery: () => ({ readEvidence: fixture.readEvidence })
+  getConnectorPortalDiscovery: () => ({ readAddress: fixture.readEvidence })
 }))
 vi.mock('./pegolotti-codex-connector-observation-actions', async (original) => ({
   ...(await original<typeof connectorObservationActions>()),

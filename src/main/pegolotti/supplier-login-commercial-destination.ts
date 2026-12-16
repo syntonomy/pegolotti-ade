@@ -18,7 +18,8 @@ export type SupplierCommercialCandidate = {
 }
 
 export type SupplierCommercialResolution = {
-  status: 'selected' | 'ambiguous' | 'unavailable'
+  // certified: a probed address proven public, not yet chosen as destination nor attached.
+  status: 'selected' | 'certified' | 'ambiguous' | 'unavailable'
   entryUrl: string
   origin: string
   candidates: readonly SupplierCommercialCandidate[]
@@ -55,7 +56,7 @@ function stableEntry(value: string, base?: string): URL | null {
   return url && supplierLoginDestinationPath(url.href, url.origin) ? url : null
 }
 
-function candidate(
+export function supplierCommercialCandidate(
   source: URL,
   target: URL,
   proof: SupplierCommercialCandidate['proof'],
@@ -102,7 +103,12 @@ export function certifyPublicSupplierDestination(
     return null
   }
   const title = supplierLoginElements(parseHtml(page.html)).find((node) => node.tagName === 'title')
-  return candidate(seed, location, 'public-page', title ? textContent(title) : location.hostname)
+  return supplierCommercialCandidate(
+    seed,
+    location,
+    'public-page',
+    title ? textContent(title) : location.hostname
+  )
 }
 
 export function observedSupplierCommercialCandidates(
@@ -120,7 +126,7 @@ export function observedSupplierCommercialCandidates(
     if (!target || candidates.length >= 5) {
       return candidates
     }
-    candidates.push(candidate(source, target, 'redirect', target.hostname))
+    candidates.push(supplierCommercialCandidate(source, target, 'redirect', target.hostname))
     source = target
   }
   const location = stableEntry(page.url)
@@ -140,7 +146,9 @@ export function observedSupplierCommercialCandidates(
       target.href !== location.href &&
       commercialLabel.test(`${label} ${target.hostname} ${target.pathname}`)
     ) {
-      candidates.push(candidate(location, target, 'link', label || target.hostname))
+      candidates.push(
+        supplierCommercialCandidate(location, target, 'link', label || target.hostname)
+      )
     }
     if (candidates.length >= 16) {
       break

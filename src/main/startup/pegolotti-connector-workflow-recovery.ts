@@ -1,7 +1,11 @@
 import { app } from 'electron'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
-import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
+import {
+  connectorPortalClosedByOwner,
+  connectorPortalSessionUnverified,
+  readConnectorPortalStatus
+} from '../pegolotti/connector-portal-onboarding'
 import {
   followConnectorWorkflowRecovery,
   latestConnectorWorkflowRequests
@@ -55,7 +59,10 @@ function recoveryPorts(
     current: () => current() && state.store === profileStore,
     coordinators: () => readPegolottiConnectorCoordinators(profileId, logs),
     readReceipt: (dispatchId) => store.read(dispatchId),
-    portalSignedIn: (taskId) => readConnectorPortalStatus(profileId, taskId) === 'connected',
+    portalSignedIn: (taskId) =>
+      readConnectorPortalStatus(profileId, taskId) === 'connected' &&
+      !connectorPortalClosedByOwner(profileId, taskId) &&
+      !connectorPortalSessionUnverified(profileId, taskId),
     report: logs.report,
     afterActivatedImport: (supplierId) => reviewCurrentConnectorPostImport(profileId, supplierId),
     async resumeCoordinator(coordinator, dispatchId, assertCurrent) {
@@ -175,10 +182,14 @@ function recoveryPorts(
           return { state: 'waiting-user', code: 'portal-user-action-required' }
         }
       }
-      await openPegolottiConnectorPortal(runtime, profileId, () => logs, taskId, true)
+      await openPegolottiConnectorPortal(runtime, profileId, () => logs, taskId, 'worker')
       assertCurrent()
       const portal = readConnectorPortalStatus(profileId, taskId)
-      if (portal === 'awaiting-login' || portal === 'opening') {
+      if (
+        portal === 'awaiting-login' ||
+        portal === 'opening' ||
+        connectorPortalClosedByOwner(profileId, taskId)
+      ) {
         return { state: 'waiting-user', code: 'portal-user-action-required' }
       }
       return {

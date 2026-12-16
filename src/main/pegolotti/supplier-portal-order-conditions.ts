@@ -1,3 +1,4 @@
+import { connectorRouteAddress } from '../../shared/pegolotti-connector-linked-site'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { PegolottiSupplierOrderCondition } from '../../shared/pegolotti-supplier-order-conditions'
@@ -25,12 +26,12 @@ export type SupplierOrderPortalConfiguration =
 export function supplierOrderCartPath(manifest: SupplierOrderPortalConfiguration) {
   const cartPath =
     (manifest.checkout?.state === 'supported' && manifest.checkout.cartPath) || manifest.routes.cart
-  return cartPath &&
-    manifest.version === 1 &&
-    manifest.prestashopCart &&
-    cartPath === manifest.routes.cart
-    ? `${cartPath}?action=show`
-    : cartPath
+  if (cartPath && manifest.version === 1 && cartPath === manifest.routes.cart) {
+    return manifest.prestashopCart
+      ? `${cartPath}?action=show`
+      : connectorRouteAddress(manifest, 'cart', cartPath)
+  }
+  return cartPath
 }
 
 function unverifiedCondition(sourceUrl: string, message: string): PegolottiSupplierOrderCondition {

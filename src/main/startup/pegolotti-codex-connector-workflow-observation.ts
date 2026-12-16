@@ -6,6 +6,7 @@ import {
   recordConnectorWorkflowSource
 } from '../pegolotti/connector-workflow-authoring'
 import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
+import { connectorSiteUrl } from '../pegolotti/connector-portal-origin-scope'
 import { connectorObservedProgressCapabilities } from '../pegolotti/connector-progress-events'
 import { connectorProgressRecord } from '../pegolotti/connector-progress-report'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
@@ -34,7 +35,11 @@ export async function checkpointConnectorPortalObservation(
     return
   }
   const proven = new Map<ConnectorProgramRole, 'verified' | 'unsupported'>()
-  if (result.state === 'connected' || result.state === 'resume-failed') {
+  // An unverified session is the agent's to judge: only its own observations prove the account.
+  if (
+    (result.state === 'connected' || result.state === 'resume-failed') &&
+    result.session !== 'unverified'
+  ) {
     proven.set('account', 'verified')
   }
   for (const capability of connectorObservedProgressCapabilities(input, result)) {
@@ -54,12 +59,25 @@ export async function checkpointConnectorPortalObservation(
   const source =
     !action?.script &&
     (typeof result.path === 'string'
-      ? new URL(result.path, scope.request.origin).href
+      ? URL.parse(result.path.startsWith('/') ? scope.request.origin + result.path : result.path)
+          ?.href
       : action?.pageRendue && typeof result.url === 'string'
         ? result.url
         : undefined)
-  if (source && authenticated) {
-    await recordConnectorWorkflowSource({ ...context, sourceUrl: source, authenticated })
+  if (
+    source &&
+    authenticated &&
+    result.status !== 'needs-login' &&
+    connectorSiteUrl(source, scope.request.origin)
+  ) {
+    // A page whose address the workflow cannot key is still read: only its source record is skipped.
+    await recordConnectorWorkflowSource({ ...context, sourceUrl: source, authenticated }).catch(
+      (error: unknown) => {
+        if (!(error instanceof Error) || error.message !== 'connector-workflow-source-unverified') {
+          throw error
+        }
+      }
+    )
   }
   const saved = await context.store.readWorkflow(context.taskId, context.origin)
   for (const [role, state] of proven) {

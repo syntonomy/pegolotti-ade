@@ -16,7 +16,10 @@ import {
   requireConnectorRequestTarget,
   retryPegolottiConnectorRequest
 } from '../pegolotti/connector-request-lifecycle'
-import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
+import {
+  readConnectorPortalOwnerStatus,
+  readConnectorPortalStatus
+} from '../pegolotti/connector-portal-onboarding'
 import { confirmConnectorCartCheckedByOwner } from '../pegolotti/connector-cart-owner-check'
 import { stopPegolottiConnectorWorker } from '../pegolotti/connector-worker-stop'
 import { startPegolottiMaintenanceWorker } from '../pegolotti/incident-orchestration'
@@ -133,10 +136,8 @@ export function registerPegolottiConnectorRequestsIpc(
           }
         }),
       readProgress: async (scope, allowRead) => {
-        const scoped = {
-          ...scope,
-          portalStatus: readConnectorPortalStatus(current.profileId, scope.taskId)
-        }
+        const portalStatus = readConnectorPortalStatus(current.profileId, scope.taskId)
+        const scoped = { ...scope, portalStatus }
         return readProgress ? readProgress(scoped, allowRead) : projectConnectorProgress(scoped, [])
       },
       readReceipt: (dispatchId) => current.store.read(dispatchId)
@@ -146,7 +147,7 @@ export function registerPegolottiConnectorRequestsIpc(
       ...result,
       requests: result.requests.map((request) => ({
         ...request,
-        portalStatus: readConnectorPortalStatus(current.profileId, request.card.task.taskId)
+        portalStatus: readConnectorPortalOwnerStatus(current.profileId, request.card.task.taskId)
       }))
     }
   }
@@ -198,9 +199,7 @@ export function registerPegolottiConnectorRequestsIpc(
             getLogs(),
             coordinator,
             target.taskId,
-            () => {
-              requireConnectorRequestTarget(mutation)
-            }
+            () => void requireConnectorRequestTarget(mutation)
           ).catch(() => 'unavailable')
         }
       } else if (action === 'cancel') {
@@ -249,9 +248,7 @@ export function registerPegolottiConnectorRequestsIpc(
             getLogs(),
             coordinator,
             target.taskId,
-            () => {
-              requireConnectorRequestTarget(mutation)
-            }
+            () => void requireConnectorRequestTarget(mutation)
           )
           if (result === 'busy' || result === 'unavailable' || result === 'blocked') {
             throw new Error(
@@ -266,7 +263,7 @@ export function registerPegolottiConnectorRequestsIpc(
                 ? getPegolottiServiceForProfile(profileId).verifyConnectorPortalAccount(
                     request.repair.supplierId
                   )
-                : openPegolottiConnectorPortal(runtime, profileId, getLogs, target.taskId, true))
+                : openPegolottiConnectorPortal(runtime, profileId, getLogs, target.taskId, 'owner'))
             },
             start: async (task, previous, guard) => {
               await startPegolottiMaintenanceWorker(

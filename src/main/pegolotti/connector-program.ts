@@ -1,7 +1,11 @@
 import { connectorProgramWriteSchema, connectorProgramForm } from './connector-program-write'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
-import { connectorProgramReadUrl } from './connector-program-read-route'
+import { connectorRouteOrigin } from '../../shared/pegolotti-connector-linked-site'
+import {
+  connectorManifestReadOrigin,
+  connectorProgramReadUrl
+} from './connector-program-read-route'
 import { runConnectorProgram } from './connector-program-runtime'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { sameSupplierOrigin } from './supplier-portal-origin'
@@ -130,8 +134,9 @@ export async function runSupplierConnectorProgram(
           : input && typeof input === 'object' && 'path' in input && typeof input.path === 'string'
             ? input.path
             : '/'
-      const origin = sameSupplierOrigin(base, manifest.origin)
-      const url = origin && sameSupplierOrigin(new URL(request.value, origin).href, manifest.origin)
+      const origin = connectorManifestReadOrigin(manifest, base)
+      const url =
+        origin && connectorManifestReadOrigin(manifest, new URL(request.value, origin).href)
       if (!url || url.href.length > 2000) {
         throw new Error('program-resolve-rejected')
       }
@@ -190,7 +195,11 @@ export async function runSupplierConnectorProgram(
           assertActive()
           budget()
           const request = connectorProgramWriteSchema.parse(value)
-          const target = sameSupplierOrigin(request.path, manifest.origin)
+          // Writes stay on the single origin serving the cart, like its routes.
+          const target = sameSupplierOrigin(
+            request.path,
+            connectorRouteOrigin(manifest, 'cartMutation')
+          )
           const paths = [
             manifest.routes.cartMutation,
             ...Object.values(manifest.cartWrites ?? {}).map((operation) => operation?.path)

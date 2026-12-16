@@ -14,7 +14,7 @@ schéma retourné pour l’étape `construire` fait autorité pour les sorties d
 
 ## Observer les formats du fournisseur
 
-Depuis les listes, suis les fiches et variantes réellement observées. Examine
+Depuis les listes, suis les fiches et variantes du site. Examine
 leurs libellés, tableaux, données intégrées, API de lecture et contrôles du thème.
 Une liste peut masquer le prix sur place, les caractéristiques et le contenu du
 colis ; le lecteur doit alors enrichir chaque référence depuis sa fiche ou l’API.

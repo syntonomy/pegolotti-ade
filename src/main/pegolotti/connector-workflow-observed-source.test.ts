@@ -60,7 +60,7 @@ it('binds only authenticated native sources to the exact draft catalogue route i
     await expect(
       recordConnectorWorkflowSource({
         ...context,
-        sourceUrl: 'https://other.example.com/catalogue',
+        sourceUrl: 'https://other.example.net/catalogue',
         authenticated: true
       })
     ).rejects.toThrow('connector-workflow-source-unverified')

@@ -11,7 +11,7 @@ import {
 } from './supplier-portal-extension-login'
 import type { SupplierLoginDestinationController } from './supplier-login-destination-controller'
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
-import { sameSupplierOrigin } from './supplier-portal-origin'
+import { mayNavigateSupplierPortal } from './supplier-portal-origin'
 import { SupplierPortalTransportError } from './supplier-failure-log'
 import {
   requireSupplierCheckoutTarget,
@@ -93,9 +93,7 @@ export class SupplierPortalExtensionSession {
     this.lifetime.throwIfAborted()
     assertCurrent()
     const cart = requireSupplierCheckoutTarget(target, (url) =>
-      [this.policy.origin, ...(this.policy.navigationOrigins ?? [])].some(
-        (origin) => sameSupplierOrigin(url, origin) !== null
-      )
+      mayNavigateSupplierPortal(this.policy, url)
     )
     const destination = target.reviewUrl ?? cart.href
     const opened = await provider.open(destination, this.lifetime)

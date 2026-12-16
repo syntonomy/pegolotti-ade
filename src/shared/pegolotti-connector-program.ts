@@ -1,5 +1,7 @@
 import * as z from 'zod'
 import { parameter } from './pegolotti-connector-routes'
+import { pegolottiConnectorIdentity } from './pegolotti-connector-identity'
+import { validateConnectorLinkedOrigins } from './pegolotti-connector-linked-site'
 
 export const PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES = 512 * 1024
 export const connectorProgramReadManyPathsSchema = z.array(z.string().min(1).max(2000)).max(12)
@@ -35,6 +37,8 @@ export const connectorProgramSchema = z.strictObject({
     .array(
       z.strictObject({
         path: readPath,
+        // A declared linked shop of the manifest; the primary origin when absent.
+        origin: pegolottiConnectorIdentity.origin.optional(),
         queryParameters: z.record(parameter, z.string().max(240).nullable()).optional()
       })
     )
@@ -55,13 +59,27 @@ export type ConnectorProgram = z.infer<typeof connectorProgramSchema>
 export type ConnectorProgramRole = (typeof connectorProgramRoles)[number]
 
 export function validateConnectorProgramProtocols(
-  manifest: {
+  manifest: Parameters<typeof validateConnectorLinkedOrigins>[0] & {
     prestashopDocuments?: true
     prestashopCart?: true
     programs?: z.infer<typeof connectorProgramsSchema>
   },
   context: z.RefinementCtx
 ): void {
+  validateConnectorLinkedOrigins(manifest, context)
+  const origins = [manifest.origin, ...(manifest.linkedOrigins ?? [])]
+  for (const [role, program] of Object.entries(manifest.programs ?? {})) {
+    program?.reads?.forEach((read, index) => {
+      if (read.origin !== undefined && !origins.includes(read.origin)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['programs', role, 'reads', index, 'origin'],
+          message:
+            'Une lecture vise l’origine du connecteur ou une boutique déclarée dans linkedOrigins.'
+        })
+      }
+    })
+  }
   if (manifest.prestashopDocuments && (manifest.programs?.orders || manifest.programs?.invoices)) {
     context.addIssue({
       code: 'custom',

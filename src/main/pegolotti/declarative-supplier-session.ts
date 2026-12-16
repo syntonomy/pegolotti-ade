@@ -20,11 +20,14 @@ import {
   type SupplierPortalPreview
 } from './supplier-catalogue-preview'
 import { SupplierPortalSession } from './supplier-portal-session'
+import { createDeclarativeLinkedOriginAccess } from './declarative-supplier-linked-origin'
+import { connectorRouteOrigin } from '../../shared/pegolotti-connector-linked-site'
 
 export class DeclarativeSupplierSession extends SupplierPortalSession {
   private readonly observedCataloguePaths: Set<string>
   private readonly discoveredCategoryPaths: Set<string>
   readonly onProgramFailure?: ConnectorProgramFailureObserver
+  private readonly linked: ReturnType<typeof createDeclarativeLinkedOriginAccess>
   constructor(
     profileId: string,
     id: PegolottiLiveSupplierId,
@@ -46,6 +49,37 @@ export class DeclarativeSupplierSession extends SupplierPortalSession {
     this.observedCataloguePaths = observedCataloguePaths
     this.discoveredCategoryPaths = discoveredCategoryPaths
     this.onProgramFailure = options?.onProgramFailure
+    this.linked = createDeclarativeLinkedOriginAccess({
+      manifest,
+      signal: this.lifetime.signal,
+      usesNativeSession: this.usesNativeSession,
+      restoreNativeSession: () => this.access.restoreNativeSession(),
+      persistNativeSession: () => this.access.persistNativeSession(),
+      followSignIn: (url) => this.followSignIn(url),
+      probe: async (address) => {
+        await (await super.read(address)).body?.cancel()
+      }
+    })
+  }
+
+  override read(path: string, accept?: string): Promise<Response> {
+    return this.linked.read(path, () => super.read(path, accept))
+  }
+
+  override readRenderedDocument(path: string): Promise<string> {
+    return this.linked.render(path, () => super.readRenderedDocument(path))
+  }
+
+  override postCart(path: string, form: URLSearchParams): Promise<Response> {
+    return this.linked.write(this.cartOrigin(path), () => super.postCart(path, form))
+  }
+
+  override postJson(path: string, body: unknown): Promise<Response> {
+    return this.linked.write(this.cartOrigin(path), () => super.postJson(path, body))
+  }
+
+  private cartOrigin(path: string): string | undefined {
+    return URL.parse(path, connectorRouteOrigin(this.manifest, 'cartMutation'))?.origin
   }
 
   authorizeCatalogueCategory(path: string): void {

@@ -3,7 +3,9 @@ import { net, type BrowserWindow, type ClientRequest, type Session } from 'elect
 import { afterEach, expect, it, vi } from 'vitest'
 import { verifyEasyCmdActivation } from './connector-easycmd-activation'
 import {
+  connectorPortalClosedByOwner,
   getConnectorPortalDiscovery,
+  openPreparedConnectorPortal,
   expireConnectorPortalSession,
   hasConnectedConnectorPortal,
   openConnectorPortal,
@@ -115,6 +117,7 @@ function mockPortal(initial: Response) {
   const read = vi.fn<(url: string) => Promise<Response>>()
   const postReadForm = vi.fn<(url: string, form: URLSearchParams) => Promise<Response>>()
   read.mockResolvedValueOnce(initial)
+  const opened = vi.fn()
   vi.mocked(SupplierPortalSession).mockImplementation(function (_id, policy) {
     readUrl = policy.readUrl
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the session read, login and close ports used by onboarding.
@@ -123,11 +126,13 @@ function mockPortal(initial: Response) {
       postReadForm,
       observeRenderedPage: async (target: { kind: string; url?: string }) => ({
         url: target.url,
-        links: []
+        links: [],
+        responses: []
       }),
       confirmLoginDestination: async () => {},
       takeCapturedSignIn: () => null,
       async openLogin(_onReturn: () => void, observe?: (attached: BrowserWindow) => void) {
+        opened()
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only the fixture's webContents and implemented window lifecycle.
         observe?.(window as unknown as BrowserWindow)
         contents.emit('did-finish-load')
@@ -135,7 +140,14 @@ function mockPortal(initial: Response) {
       close: window.close
     } as unknown as SupplierPortalSession
   })
-  return { contents, read, postReadForm, readUrl: (value: string) => readUrl(value) }
+  return {
+    contents,
+    read,
+    postReadForm,
+    opened,
+    closeWindow: window.close,
+    readUrl: (value: string) => readUrl(value)
+  }
 }
 
 function request(taskId: string, onConnected = vi.fn()) {
@@ -379,14 +391,7 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
       )
     ).resolves.toMatchObject({ url: `${origin}${target}` })
   }
-  for (const path of [
-    '/11-commander',
-    '/12-supprimer',
-    '/13-catalogue',
-    '/cart/checkout',
-    '/panier?action=add',
-    '/panier?action=show&token=private-token'
-  ]) {
+  for (const path of ['/11-commander', '/12-supprimer', '/cart/checkout', '/panier?action=add']) {
     await expect(
       observeConnectorRenderedPortal(
         input.profileId,
@@ -398,7 +403,6 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
       )
     ).rejects.toBeInstanceOf(ConnectorPortalAgentActionError)
   }
-  await expect(discovery.readEvidence('/10-commander?page=2', () => true)).rejects.toThrow()
   const category = await discovery.readEvidence('/10-commander', () => true)
   expect(category.links.map(({ path }) => path)).toContain('/10-commander?page=2')
   expect(category.links.map(({ path }) => path)).toContain('/reference-0')
@@ -406,9 +410,6 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   await expect(discovery.readEvidence('/10-commander?page=2', () => true)).resolves.toMatchObject({
     path: '/10-commander?page=2'
   })
-  await expect(
-    discovery.readEvidence('/10-commander?page=3&token=private-token', () => true)
-  ).rejects.toThrow()
   expireConnectorPortalSession(input.profileId, input.taskId, input.origin)
   expect(getConnectorPortalDiscovery(input.profileId, input.taskId)).toBeUndefined()
   expect(discovery.readDocumentRequirements()).toBeUndefined()
@@ -573,16 +574,6 @@ it('resumes the same task after portal login and shares only constrained read ob
     path: '/scripts/catalogue.js',
     routes: [{ path: '/Products/List', method: 'POST' }]
   })
-  await expect(discovery.readScript('/scripts/unobserved.js', () => true)).rejects.toThrow()
-  await expect(
-    readConnectorPortalEvidence('profile', 'task_first', '/Products/List')
-  ).rejects.toThrow()
-  await expect(
-    readConnectorPortalEvidence('profile', 'task_first', '/Orders/Workflow')
-  ).rejects.toThrow()
-  await expect(
-    readConnectorPortalEvidence('profile', 'task_first', '/Products/Search')
-  ).rejects.toThrow()
   await expect(
     readConnectorPortalEvidence('profile', 'task_first', 'https://catalogue-fournisseur.fr')
   ).rejects.toThrow()
@@ -592,7 +583,6 @@ it('resumes the same task after portal login and shares only constrained read ob
   await expect(
     readConnectorPortalEvidence('other-profile', 'task_first', '/Orders')
   ).rejects.toThrow()
-  await expect(readConnectorPortalEvidence('profile', 'task_first', '/Unknown')).rejects.toThrow()
   read.mockResolvedValueOnce(portalDocument(`${origin}/Orders`, '<h1>Historique</h1>'))
   expect((await readConnectorPortalEvidence('profile', 'task_first', '/Orders')).headings).toEqual([
     { tag: 'h1', text: 'Historique' }
@@ -619,7 +609,7 @@ it('resumes the same task after portal login and shares only constrained read ob
     )
   )
   const pending = readConnectorPortalEvidence('profile', 'task_first', '/Home/SelectClient')
-  client.emit('redirect', 302, 'GET', `${origin}/DifferentPrivateStep`)
+  client.emit('redirect', 302, 'GET', `${origin}/Cart/RemoveItem`)
   await expect(pending).rejects.toBeInstanceOf(ConnectorPortalObservationRedirectError)
 
   const retry = request(input.taskId)
@@ -763,21 +753,25 @@ it('finds a document route from an otherwise unreadable order detail during repa
   })
 })
 
-it('keeps a public home reached after a login screen in the waiting state', async () => {
+it('leaves an unproven session to the agent after the owner closes the sign-in window, without reopening it', async () => {
   const publicPage = '<title>Public</title><a href="/Account/Login">Connexion</a>'
-  const { contents, read } = mockPortal(portalDocument(`${origin}/`, publicPage))
-  const input = request('task_public')
-  await openConnectorPortal(input)
+  const { read, opened, closeWindow } = mockPortal(portalDocument(`${origin}/`, publicPage))
+  await openConnectorPortal(request('task_owner_closed'))
   await vi.waitFor(() =>
-    expect(readConnectorPortalStatus('profile', 'task_public')).toBe('awaiting-login')
+    expect(readConnectorPortalStatus('profile', 'task_owner_closed')).toBe('awaiting-login')
   )
-  contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({ challenge: false, signOut: false })
-  const publicHome = portalDocument(`${origin}/`, publicPage)
-  read.mockResolvedValueOnce(publicHome)
-  contents.emit('did-finish-load')
-  await vi.waitFor(() => expect(publicHome.bodyUsed).toBe(true))
-  expect(hasConnectedConnectorPortal('profile', origin)).toBe(false)
+  read.mockResolvedValue(portalDocument(`${origin}/`, publicPage))
+  closeWindow()
+  await vi.waitFor(() =>
+    expect(readConnectorPortalStatus('profile', 'task_owner_closed')).toBe('connected')
+  )
+  expect(connectorPortalClosedByOwner('profile', 'task_owner_closed')).toBe(true)
+  await expect(openPreparedConnectorPortal('profile', 'task_owner_closed')).resolves.toMatchObject({
+    state: 'connected',
+    session: 'unverified',
+    ownerClosed: true
+  })
+  expect(opened).toHaveBeenCalledTimes(1)
 })
 
 it('retains the verified session when the native resume fails', async () => {

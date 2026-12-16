@@ -178,6 +178,7 @@ export async function recoverConnectorWorkflowTask(
     ...worker,
     ...(workerBlock && { workerBlock }),
     ...(ports.build && { build: ports.build }),
+    portalSignedIn: ports.portalSignedIn?.(taskId) ?? false,
     key: connectorWorkflowDigest({
       worker: worker.key,
       failure: connectorRecoverySignature(record)
@@ -206,7 +207,7 @@ export async function recoverConnectorWorkflowTask(
     await pause(
       decision,
       decision === 'waiting-user'
-        ? connectorRecoveryWaitCode(record, worker)
+        ? connectorRecoveryWaitCode(record, evidence)
         : connectorRecoveryBlockedCode(record, evidence)
     )
     return decision

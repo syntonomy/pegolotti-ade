@@ -8,7 +8,8 @@ import {
   type ConnectorWorkflowStep
 } from '../../shared/pegolotti-connector-workflow'
 import { pegolottiConnectorManifestSchema } from '../../shared/pegolotti-connector-manifest'
-import { loginPath } from '../../shared/pegolotti-connector-routes'
+import { loginPath, observedPath } from '../../shared/pegolotti-connector-routes'
+import { connectorPathKey, connectorSiteUrl } from './connector-portal-origin-scope'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
 import type { ConnectorProgramTest } from './connector-program-recipe'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
@@ -167,16 +168,21 @@ export async function saveConnectorWorkflowDraft(
 }
 
 export async function recordConnectorWorkflowSource(
-  input: ConnectorWorkflowContext & { sourceUrl: string; authenticated: boolean }
+  input: ConnectorWorkflowContext & {
+    sourceUrl: string
+    authenticated: boolean
+  }
 ): Promise<ConnectorWorkflowRecord> {
-  const source = input.sourceUrl.length <= 2048 ? URL.parse(input.sourceUrl, input.origin) : null
+  // Pages of the supplier's other origins keep their origin in the key.
+  const source =
+    input.sourceUrl.length <= 2048 ? connectorSiteUrl(input.sourceUrl, input.origin) : null
+  const key = source && connectorPathKey(input.origin, source)
   if (
     !input.authenticated ||
     !source ||
-    source.origin !== input.origin ||
-    source.username ||
-    source.password ||
-    !loginPath.safeParse(source.pathname).success
+    !key ||
+    !loginPath.safeParse(source.pathname).success ||
+    !observedPath.safeParse(key).success
   ) {
     throw new Error('connector-workflow-source-unverified')
   }
@@ -197,8 +203,8 @@ export async function recordConnectorWorkflowSource(
     delete discovery.diagnosticCode
     delete discovery.proofKind
     record.observedPaths = [
-      ...(record.observedPaths ?? []).filter((path) => path !== source.pathname),
-      source.pathname
+      ...(record.observedPaths ?? []).filter((path) => path !== key),
+      key
     ].slice(-128)
   })
 }

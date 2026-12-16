@@ -2,22 +2,28 @@ import type { Root } from 'hast'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import { isEasyCmdCatalogueHome } from './easycmd-catalogue-reader'
 import { isEasyCmdOrderDetail } from './easycmd-order-detail'
-import { isEasyCmdInvoiceReadUrl } from './easycmd-invoice-reader'
 import { easyCmdOrderListPage } from './easycmd-order-list-pages'
 import {
   describeConnectorPortalDocument,
   describeConnectorPortalPublicSites,
   type PegolottiConnectorPortalEvidence
 } from './connector-portal-evidence'
-import {
-  isConnectorDocumentReadPath,
-  isConnectorReadPath,
-  isConnectorSignInPath
-} from './connector-portal-route-policy'
+import { isConnectorDocumentReadPath, isConnectorSignInPath } from './connector-portal-route-policy'
 import { describeConnectorPortalScripts } from './connector-portal-script-evidence'
 import { attribute, elements, parseHtml } from './supplier-html'
 import { frontendAccount } from './odoo-html'
-import { SupplierPortalRedirectError } from './supplier-portal-http-request'
+import {
+  isSupplierPortalSessionBounce,
+  SupplierPortalRedirectError
+} from './supplier-portal-http-request'
+import {
+  ConnectorPortalDataReply,
+  ConnectorPortalObservationRedirectError
+} from './connector-portal-observation-errors'
+import { isConnectorSideEffectGet } from './connector-portal-side-effect-address'
+import { withObservedDocumentRead } from './connector-portal-document-read'
+import { SupplierPortalContractError } from './supplier-failure-log'
+import { connectorReadHttpRefusal } from './connector-portal-data-read'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
 import {
   supplierPortalLoginObservation,
@@ -25,31 +31,27 @@ import {
   supplierPortalSignOutQuery as signOutQuery
 } from './supplier-portal-login-observation'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
-import { admitsConnectorCapabilityEvidence } from './connector-delivery-terms-evidence'
+import {
+  connectorAuthorizationPath,
+  connectorPathKey,
+  connectorSiteUrl,
+  describeConnectorSiteLinks,
+  recordConnectorObservedPage,
+  type ConnectorSiteLink
+} from './connector-portal-origin-scope'
+import { createConnectorReferencedHosts } from './connector-portal-referenced-hosts'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 export type { PegolottiConnectorPortalEvidence } from './connector-portal-evidence'
 
 const maxEvidenceBytes = 4 * 1024 * 1024
+// A JSON API must not answer 406, nor a single-page host its HTML shell, to a data address.
+const builderAccept = 'text/html, application/json, application/pdf, */*;q=0.8'
 
-const redirectExplanations = {
-  origin:
-    'Le portail redirige vers une autre origine. Cette navigation reste hors de la session fournisseur.',
-  route:
-    'Le portail redirige vers une page du même site qui ne fait pas partie des liens de lecture autorisés.',
-  parameters:
-    'Le portail redirige vers une adresse avec des paramètres de navigation non autorisés.',
-  method: 'La redirection du portail ne permet pas une lecture simple de la page.',
-  limit: 'Le portail dépasse le nombre de redirections autorisé.'
-}
-
-export class ConnectorPortalObservationRedirectError extends Error {
-  constructor(reason: SupplierPortalRedirectError['reason']) {
-    super(redirectExplanations[reason])
-  }
-}
-
-export class ConnectorPortalAgentActionError extends Error {}
+export {
+  ConnectorPortalAgentActionError,
+  ConnectorPortalObservationRedirectError
+} from './connector-portal-observation-errors'
 
 export function includeConnectorLoginPublicSites(
   evidence: PegolottiConnectorPortalEvidence,
@@ -104,7 +106,13 @@ function observeConnectorPortalHtml(html: string, url: string) {
   if (isEasyCmdCatalogueHome(document, location)) {
     observed.evidence.catalogueProtocol = 'easycmd'
   }
-  return { challenge, signOut, ...observed, odooAccount: frontendAccount(document) !== null }
+  return {
+    challenge,
+    signOut,
+    ...observed,
+    siteLinks: describeConnectorSiteLinks(document, location),
+    odooAccount: frontendAccount(document) !== null
+  }
 }
 
 export function createConnectorObservationSession({
@@ -136,6 +144,8 @@ export function createConnectorObservationSession({
   const documentReads = new Map<string, number>()
   const prestaBrowsePaths = new Set<string>()
   const capabilityEvidence = new Map<string, ConnectorCapabilityEvidence>()
+  const siteLinks = new Map<string, ConnectorSiteLink[]>()
+  const hosts = createConnectorReferencedHosts(origin)
   const policy = {
     partition: pegolottiConnectorIdForOrigin(origin),
     name,
@@ -143,36 +153,50 @@ export function createConnectorObservationSession({
     loginUrl: url.href,
     formReadPaths,
     readUrl: (value: string) => {
-      const target = sameSupplierOrigin(value, origin)
+      const target = connectorSiteUrl(value, origin) ?? (documentOnly ? null : hosts.url(value))
       if (!target || target.hash) {
         return null
+      }
+      const key = connectorPathKey(origin, target)
+      // The root of any origin of the supplier's site is a reading seed.
+      if (target.pathname === '/' && !target.search) {
+        return target
       }
       if (isConnectorSignInPath(target.pathname)) {
         const returned =
           target.searchParams.get('ReturnUrl') ?? target.searchParams.get('returnUrl')
         return !target.search ||
-          (target.searchParams.size === 1 && returned && sameSupplierOrigin(returned, origin))
+          (target.searchParams.size === 1 &&
+            returned &&
+            sameSupplierOrigin(returned, target.origin))
           ? target
           : null
       }
       if (documentReads.has(target.href)) {
         return target
       }
-      if (
-        !documentOnly &&
-        prestaBrowsePaths.has(target.pathname + target.search) &&
-        !blockedPaths.has(target.pathname.toLowerCase())
-      ) {
-        return target
+      if (!documentOnly) {
+        // A browse page the shop itself listed keeps its name, even one that reads like an action.
+        if (target.origin === origin && prestaBrowsePaths.has(target.pathname + target.search)) {
+          return blockedPaths.has(key.toLowerCase()) ? null : target
+        }
+        // The agent reads any address of the site; only writes, sign-outs and validations stay closed.
+        // A link the site itself marks as non-GET is its own write declaration.
+        return connectorAuthorizationPath.test(target.pathname) ||
+          isConnectorSideEffectGet(target) ||
+          blockedPaths.has(key.toLowerCase())
+          ? null
+          : target
       }
       return !target.search &&
-        (scriptPages.has(target.pathname) ||
-          (paths.has(target.pathname) &&
-            (documentOnly ? isConnectorDocumentReadPath : isConnectorReadPath)(target.pathname))) &&
-        !blockedPaths.has(target.pathname.toLowerCase())
+        (scriptPages.has(key) ||
+          (paths.has(key) && isConnectorDocumentReadPath(target.pathname))) &&
+        !blockedPaths.has(key.toLowerCase())
         ? target
         : null
-    }
+    },
+    referencedReadOrigin: hosts.has,
+    ...(!documentOnly && { followReadRedirect: hosts.redirect })
   }
   const session = new SupplierPortalSession(profileId, policy, { passive, storedCredential })
   return {
@@ -185,26 +209,40 @@ export function createConnectorObservationSession({
     scriptPages,
     documentReads,
     prestaBrowsePaths,
-    capabilityEvidence
+    capabilityEvidence,
+    siteLinks,
+    hosts,
+    referencedOrigins: hosts.origins,
+    reference: hosts.reference,
+    readable: (value: string) => policy.readUrl(value) !== null
   }
 }
 
 async function readObservedHtml(session: SupplierPortalSession, origin: string, path: string) {
-  const reply = await session.read(new URL(path, origin).href).catch((error: unknown) => {
-    if (error instanceof SupplierPortalRedirectError) {
-      throw new ConnectorPortalObservationRedirectError(error.reason)
-    }
-    throw error
-  })
-  if (
-    !reply.ok ||
-    !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(reply.headers.get('content-type') ?? '')
-  ) {
-    throw new Error('La page du portail ne fournit pas un document HTML lisible.')
+  const reply = await session
+    .read(new URL(path, origin).href, builderAccept)
+    .catch((error: unknown) => {
+      if (error instanceof SupplierPortalRedirectError) {
+        throw new ConnectorPortalObservationRedirectError(
+          error.reason,
+          isSupplierPortalSessionBounce(error),
+          error.target
+        )
+      }
+      throw error
+    })
+  if (!reply.ok) {
+    throw await connectorReadHttpRefusal(reply)
   }
+  const contentType = reply.headers.get('content-type') ?? ''
   const bytes = await reply.arrayBuffer()
+  if (!/^(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType)) {
+    throw new ConnectorPortalDataReply({ url: reply.url, status: reply.status, contentType, bytes })
+  }
   if (bytes.byteLength > maxEvidenceBytes) {
-    throw new Error('La page du portail dépasse la taille de lecture autorisée.')
+    throw new SupplierPortalContractError(
+      'Cette page dépasse 4 Mo en lecture simple : lis-la avec pageRendue, ou par tranches avec script et scriptOffset.'
+    )
   }
   return { html: new TextDecoder().decode(bytes), url: reply.url, redirected: reply.redirected }
 }
@@ -219,27 +257,13 @@ export async function observeConnectorPortalPage(
     throw new Error('La session du portail a changé.')
   }
   const { html, url } = await readObservedHtml(session.session, origin, path)
+  // A redirect to another origin of the site is followed: evidence belongs to the origin that answered.
+  const answered = new URL(url).origin
   const observed = observeConnectorPortalHtml(html, url)
   if (isCurrent() && 'evidence' in observed) {
-    for (const fact of observed.evidence.capabilities ?? []) {
-      if (admitsConnectorCapabilityEvidence(session.capabilityEvidence, fact)) {
-        session.capabilityEvidence.set(`${fact.capability}:${fact.source}`, fact)
-      }
-    }
-    for (const blockedPath of observed.blockedPaths ?? []) {
-      session.blockedPaths.add(blockedPath)
-    }
-    for (const path of observed.prestaBrowsePaths ?? []) {
-      session.prestaBrowsePaths.add(path)
-    }
-    for (const script of observed.evidence.scripts ?? []) {
-      if (session.scriptPages.size >= 128) {
-        break
-      }
-      session.scriptPages.set(script, observed.evidence.path)
-    }
+    recordConnectorObservedPage(session, answered, observed)
   }
-  return observed
+  return { ...observed, origin: answered }
 }
 
 export async function readConnectorOrderDocument(
@@ -270,41 +294,4 @@ export async function readConnectorOrderDocument(
     }
     return document
   })
-}
-
-export async function readConnectorInvoiceResource(
-  observation: ReturnType<typeof createConnectorObservationSession>,
-  url: URL,
-  isCurrent: () => boolean,
-  accept?: string
-) {
-  if (
-    !isCurrent() ||
-    !isEasyCmdInvoiceReadUrl(url, observation.origin) ||
-    observation.blockedPaths.has(url.pathname.toLowerCase())
-  ) {
-    throw new Error('Ce document ne fait pas partie des lectures autorisées.')
-  }
-  return withObservedDocumentRead(observation, url, () =>
-    observation.session.read(url.href, accept)
-  )
-}
-
-export async function withObservedDocumentRead<T>(
-  observation: ReturnType<typeof createConnectorObservationSession>,
-  url: URL,
-  read: () => Promise<T>
-): Promise<T> {
-  const refs = observation.documentReads
-  refs.set(url.href, (refs.get(url.href) ?? 0) + 1)
-  try {
-    return await read()
-  } finally {
-    const remaining = (refs.get(url.href) ?? 1) - 1
-    if (remaining > 0) {
-      refs.set(url.href, remaining)
-    } else {
-      refs.delete(url.href)
-    }
-  }
 }

@@ -1,35 +1,40 @@
-import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type {
   SupplierPortalObservationContext,
   SupplierPortalRenderedObservation,
   SupplierPortalRenderedRequest
 } from '../../shared/supplier-portal-rendered-observation'
+import { logConnectorPortalRefusal } from './connector-portal-refusal-log'
+import { SupplierPreviewLoadError } from './supplier-preview-load-error'
+import { supplierObservationText } from './supplier-portal-observation-data'
+import type { SupplierObservationWindow } from './supplier-portal-observation-requests'
 import {
-  supplierObservationAddress,
-  supplierObservationReadUrl,
-  supplierObservationResourceUrl,
-  supplierObservationText
-} from './supplier-portal-observation-data'
-import type { SupplierPortalResourcePolicy } from './supplier-portal-readonly-page'
-import type { SupplierReadOnlyPreviewOptions } from './supplier-portal-preview-requests'
+  readSupplierShadowContent,
+  settleSupplierRenderedContent
+} from './supplier-portal-rendered-settle'
 import { readSupplierRenderedDocument } from './supplier-portal-rendered-document'
 import { observeSupplierPortalNetwork } from './supplier-portal-network-observation'
+import {
+  describeSupplierRenderedPage,
+  describeSupplierSignInFollow,
+  type SupplierRenderedReference
+} from './supplier-portal-rendered-references'
+import type { SupplierSignInFollow } from './supplier-portal-sign-in-follow'
+import { readSupplierSignInControls } from './supplier-portal-sign-in-control'
 
-type Reference = {
-  url: string
-  scope: string
-  kind: 'link' | 'search' | 'resource'
-  search?: string
-}
-type OpenPage = (
+export type SupplierObservedPageOpener = (
   url: string,
   signal: AbortSignal,
-  beforeOpen: (contents: WebContents) => Promise<() => void>
+  beforeOpen: (contents: WebContents) => Promise<() => void>,
+  observed: Pick<SupplierObservationWindow, 'onBlocked' | 'onHost'>
 ) => Promise<{ contents: WebContents; close: () => void }>
+type OpenPage = SupplierObservedPageOpener
+type Blocked = NonNullable<SupplierPortalRenderedObservation['blocked']>
+
+const pageOf = (url: URL) => url.origin + url.pathname
 
 export class SupplierPortalRenderedObserver {
-  private readonly references = new Map<string, Reference>()
+  private readonly references = new Map<string, SupplierRenderedReference>()
   private busy = false
   private scope: string | undefined
   private scopeCurrent: (() => boolean) | undefined
@@ -37,26 +42,36 @@ export class SupplierPortalRenderedObserver {
   constructor(
     private readonly profileId: string,
     private readonly lifetime: AbortSignal,
-    private readonly allowed: (url: string, observed: boolean) => boolean,
+    // An address of the supplier's site that is neither a write, a sign-out nor a validation.
+    private readonly allowed: (url: string) => boolean,
     private readonly open: OpenPage,
-    private readonly readUrl: (value: string) => URL | null = supplierObservationResourceUrl
+    private readonly readUrl: (value: string) => URL | null,
+    // Follows the site's own sign-in redirects in a hidden window; never fills anything.
+    private readonly followSignIn: (
+      url: string,
+      control?: string
+    ) => Promise<SupplierSignInFollow> = async () => 'failed',
+    private readonly signIn: (url: URL) => boolean = () => false
   ) {}
 
   close(): void {
     this.references.clear()
   }
 
+  private reference(request: SupplierPortalRenderedRequest, scope: string) {
+    const ref = request.kind === 'open' ? undefined : this.references.get(request.reference)
+    if (request.kind !== 'open' && (!ref || ref.scope !== scope || ref.kind === 'resource')) {
+      throw new Error('supplier_observation_reference_unavailable')
+    }
+    return ref
+  }
+
   private destination(request: SupplierPortalRenderedRequest, scope: string): string {
     if (request.kind === 'open') {
       return request.url
     }
-    const ref = this.references.get(request.reference)
-    if (
-      !ref ||
-      ref.scope !== scope ||
-      ref.kind === 'resource' ||
-      (request.kind === 'search') !== Boolean(ref.search)
-    ) {
+    const ref = this.reference(request, scope)
+    if (!ref || ref.kind === 'sign-in' || (request.kind === 'search') !== Boolean(ref.search)) {
       throw new Error('supplier_observation_reference_unavailable')
     }
     if (request.kind === 'follow') {
@@ -78,7 +93,7 @@ export class SupplierPortalRenderedObserver {
     request: SupplierPortalRenderedRequest,
     context: SupplierPortalObservationContext
   ): Promise<SupplierPortalRenderedObservation> {
-    const signal = AbortSignal.any([this.lifetime, context.signal, AbortSignal.timeout(20_000)])
+    const signal = AbortSignal.any([this.lifetime, context.signal, AbortSignal.timeout(100_000)])
     const current = () => {
       signal.throwIfAborted()
       if (
@@ -95,158 +110,172 @@ export class SupplierPortalRenderedObserver {
     if (this.busy) {
       throw new Error('supplier_observation_busy')
     }
-    const url = this.readUrl(this.destination(request, context.scope))
-    if (!url || !this.allowed(url.href, request.kind !== 'open')) {
+    const followed = request.kind === 'follow' ? this.reference(request, context.scope) : undefined
+    const signIn = followed?.kind === 'sign-in' ? followed : undefined
+    const signInLink = signIn ? URL.parse(signIn.url) : null
+    const url = signInLink ?? this.readUrl(this.destination(request, context.scope))
+    if (!url || (!signInLink && !this.allowed(url.href))) {
       throw new Error('supplier_observation_address_refused')
     }
     this.scope = context.scope
     this.scopeCurrent = context.isCurrent
     this.busy = true
-    let capture: Awaited<ReturnType<typeof observeSupplierPortalNetwork>> | undefined
-    let page: Awaited<ReturnType<OpenPage>> | undefined
     try {
-      page = await this.open(url.href, signal, async (contents) => {
-        capture = await observeSupplierPortalNetwork(
-          contents,
-          (value) => this.allowed(value, true),
-          current,
-          this.readUrl
-        )
-        return () => capture?.close()
-      })
+      const wanted = request.responses?.toLowerCase()
+      const first = signInLink ? undefined : await this.render(url, context, current, wanted)
+      if (
+        first &&
+        (!first.left || first.result.status === 'needs-login' || first.result.text.length >= 200)
+      ) {
+        return this.reported(first.result, url, context)
+      }
+      const landed = await this.followSignIn(
+        url.origin + url.pathname + url.search,
+        signIn?.control
+      )
       current()
-      const network = await capture!.settle(signal)
-      const document = await readSupplierRenderedDocument(page.contents)
-      current()
-      const actual = this.readUrl(page.contents.getURL())
-      if (!actual || actual.href !== url.href) {
-        throw new Error('supplier_observation_document_changed')
-      }
-      const result: SupplierPortalRenderedObservation = {
-        status: document.challenge ? 'needs-login' : 'observed',
-        ...supplierObservationAddress(actual),
-        title: document.title,
-        text: document.challenge ? '' : document.text,
-        ...(document.orderConditions?.length && { orderConditions: document.orderConditions }),
-        ...(document.orderRequirements?.length && {
-          orderRequirements: document.orderRequirements
-        }),
-        ...(document.checkoutPath && { checkoutPath: document.checkoutPath }),
-        structure: [],
-        links: [],
-        searches: [],
-        responses: [],
-        limits: {
-          truncated: document.truncated || network.truncated,
-          unavailableResponses: network.unavailableResponses,
-          nonReadRequestsBlocked: network.nonReadRequestsBlocked
+      if (typeof landed !== 'object') {
+        // The page as it rendered is still what the site shows.
+        if (first) {
+          return first.result
         }
+        throw new Error(`supplier_observation_sign_in_${landed}`)
       }
-      if (document.challenge) {
-        return result
-      }
-      this.references.clear()
-      const bounded = <T>(list: T[], entry: T) => {
-        list.push(entry)
-        if (Buffer.byteLength(JSON.stringify(result)) <= 32 * 1024) {
-          return true
-        }
-        list.pop()
-        result.limits.truncated = true
-        return false
-      }
-      for (const entry of document.structure) {
-        if (!bounded(result.structure, entry)) {
-          break
-        }
-      }
-      const remember = (value: string, search?: string) => {
-        const target = URL.parse(value, actual)
-        const safe = target && this.readUrl(target.href)
-        if (!safe || !this.allowed(safe.href, true) || this.references.size >= 100) {
-          return null
-        }
-        const reference = randomUUID()
-        this.references.set(reference, {
-          url: safe.href,
-          scope: context.scope,
-          kind: search ? 'search' : 'link',
-          search
-        })
-        return { reference, ...supplierObservationAddress(safe) }
-      }
-      for (const link of document.links) {
-        const remembered = remember(link.href)
-        if (remembered && !bounded(result.links, { ...remembered, label: link.label })) {
-          break
-        }
-      }
-      for (const field of document.searches) {
-        const remembered = remember(field.action, field.name)
-        if (
-          remembered &&
-          !bounded(result.searches, {
-            reference: remembered.reference,
-            name: field.name,
-            label: field.label
-          })
-        ) {
-          break
-        }
-      }
-      for (const response of network.responses) {
-        if (!bounded(result.responses, response)) {
-          break
-        }
-        const address = network.addresses.get(response.reference)
-        if (address) {
-          this.references.set(response.reference, {
-            url: address,
-            scope: context.scope,
-            kind: 'resource'
-          })
-        }
-      }
-      current()
-      return result
+      const again =
+        signInLink || landed.challenge
+          ? undefined
+          : await this.render(url, context, current, wanted)
+      // A page that left again without showing content: the agent reads where the site ended.
+      const result =
+        again &&
+        (!again.left || again.result.status === 'needs-login' || again.result.text.length >= 200)
+          ? again.result
+          : describeSupplierSignInFollow(landed, this.described(context.scope))
+      return this.reported(result, url, context)
     } finally {
-      page?.close()
-      capture?.close()
       this.busy = false
     }
   }
-}
 
-export function createSupplierPortalRenderedObserver(
-  profileId: string,
-  lifetime: AbortSignal,
-  policyReadUrl: (value: string) => URL | null,
-  mayNavigate: (url: string) => boolean,
-  openReadOnlyPage: (
-    url: string,
-    allowResource: SupplierPortalResourcePolicy,
-    signal: AbortSignal,
-    options: SupplierReadOnlyPreviewOptions,
-    beforeOpen: (contents: WebContents) => Promise<() => void>
-  ) => Promise<{ contents: WebContents; close: () => void }>,
-  observedReadPath?: (url: URL) => boolean
-): SupplierPortalRenderedObserver {
-  const readUrl = supplierObservationReadUrl(policyReadUrl, observedReadPath)
-  return new SupplierPortalRenderedObserver(
-    profileId,
-    lifetime,
-    (value, observed) =>
-      mayNavigate(value) && readUrl(value) !== null && (observed || policyReadUrl(value) !== null),
-    (url, signal, beforeOpen) =>
-      openReadOnlyPage(
-        url,
-        (value) =>
-          readUrl(value.href) !== null ||
-          /\.(?:m?js|css|woff2?|png|jpg|svg)$/i.test(value.pathname),
+  private described(scope: string) {
+    return {
+      scope,
+      references: this.references,
+      readable: (target: URL) => {
+        const safe = this.readUrl(target.href)
+        return safe && this.allowed(safe.href) ? safe : null
+      },
+      signIn: this.signIn
+    }
+  }
+
+  /** A page that still asks to sign in names the address the owner's window opens on. */
+  private reported(
+    result: SupplierPortalRenderedObservation,
+    requested: URL,
+    context: SupplierPortalObservationContext
+  ): SupplierPortalRenderedObservation {
+    if (result.status !== 'needs-login') {
+      return result
+    }
+    const page = pageOf(requested)
+    context.onSignInPage?.({ page, url: requested.href })
+    return { ...result, loginPage: page }
+  }
+
+  /** Renders the page as a signed-in browser shows it; `left` when it tried to leave the site, undefined when it shows nothing readable. */
+  private async render(
+    url: URL,
+    context: SupplierPortalObservationContext,
+    current: () => void,
+    wanted?: string
+  ): Promise<{ result: SupplierPortalRenderedObservation; left: boolean } | undefined> {
+    const signal = AbortSignal.any([this.lifetime, context.signal, AbortSignal.timeout(30_000)])
+    let capture: Awaited<ReturnType<typeof observeSupplierPortalNetwork>> | undefined
+    let page: Awaited<ReturnType<OpenPage>> | undefined
+    let left = false
+    const blocked: Blocked = []
+    const onBlocked: SupplierObservationWindow['onBlocked'] = ({ reason, method, url, type }) => {
+      left ||= type === 'mainFrame'
+      logConnectorPortalRefusal({ tool: 'pageRendue', code: reason, method, url })
+      const target = URL.parse(url)
+      const address = target ? target.origin + supplierObservationText(target.pathname, 300) : ''
+      if (
+        blocked.length < 20 &&
+        !blocked.some((entry) => entry.url === address && entry.method === method)
+      ) {
+        blocked.push({ method, url: address, reason })
+      }
+    }
+    try {
+      page = await this.open(
+        url.href,
         signal,
-        { enableScripts: true },
-        beforeOpen
-      ),
-    readUrl
-  )
+        async (contents) => {
+          capture = await observeSupplierPortalNetwork(contents, current, wanted)
+          return () => capture?.close()
+        },
+        { onBlocked, onHost: context.onRequestHost }
+      )
+      current()
+      const { timedOut } = await settleSupplierRenderedContent(page.contents, capture!, signal)
+      const network = await capture!.settle(signal)
+      let document = await readSupplierRenderedDocument(page.contents)
+      if (!document.challenge && document.text.length < 200) {
+        const shadow = await readSupplierShadowContent(page.contents)
+        document = {
+          ...document,
+          text: supplierObservationText(`${document.text} ${shadow.text}`.trim(), 6000),
+          links: [...document.links, ...shadow.links].slice(0, 128)
+        }
+      }
+      const controls = document.challenge ? [] : await readSupplierSignInControls(page.contents)
+      current()
+      // A page that moved itself inside the site is reported where it is.
+      const actual = this.readUrl(page.contents.getURL())
+      if (!actual || !this.allowed(actual.href)) {
+        logConnectorPortalRefusal({
+          tool: 'pageRendue',
+          code: 'page-left-site',
+          url: page.contents.getURL()
+        })
+        return undefined
+      }
+      const result = describeSupplierRenderedPage({
+        ...this.described(context.scope),
+        document,
+        network,
+        actual,
+        controls,
+        blocked,
+        wanted,
+        settleTimedOut: timedOut
+      })
+      current()
+      if (timedOut || (result.status === 'observed' && result.text.length < 200)) {
+        const failed = result.responses.filter((entry) => entry.failed || entry.status >= 400)
+        logConnectorPortalRefusal({
+          tool: 'pageRendue',
+          code: timedOut ? 'settle-timeout' : 'page-blank',
+          url: actual.href,
+          detail: `responses=${result.responses.length} failed=${failed.length} blocked=${blocked.length}`
+        })
+      }
+      return { result, left }
+    } catch (error) {
+      current()
+      // The page ended on another host (the site's sign-in): the sign-in follow judges it.
+      const away = error instanceof SupplierPreviewLoadError && error.code === 'navigated-away'
+      if ((left || away) && !page) {
+        if (away) {
+          logConnectorPortalRefusal({ tool: 'pageRendue', code: 'page-left-site', ...error.target })
+        }
+        return undefined
+      }
+      throw error
+    } finally {
+      page?.close()
+      capture?.close()
+    }
+  }
 }

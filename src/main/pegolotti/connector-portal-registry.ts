@@ -4,6 +4,7 @@ import type { CapturedSupplierSignIn } from './supplier-login-credential-capture
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
+import { forgetConnectorSignInCookies } from './connector-portal-sign-in-cookies'
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import type {
   SupplierCommercialCandidate,
@@ -34,7 +35,11 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   // Logout markup per supplier path loaded in this window, and its copy taken at the latest sign-in form.
   pageMarkup?: Map<string, boolean>
   markupBeforeLogin?: ReadonlyMap<string, boolean>
+  // Portal-host session cookies present when the latest sign-in form showed, to tell which ones the sign-in set.
+  cookiesBeforeSignIn?: Promise<ReadonlySet<string> | undefined>
   recheckOnClose?: boolean
+  // The owner closed the sign-in window unproven: only the owner opens it again.
+  ownerClosed?: boolean
   homeChallenge?: Promise<Awaited<ReturnType<typeof observeConnectorPortalPage>> | undefined>
   discovery?: ReturnType<typeof createConnectorPortalDiscovery>
   resumed?: boolean
@@ -44,6 +49,20 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   homeResolved?: true
   login?: SupplierPortalLoginHandle
   commercial?: SupplierCommercialResolution
+  // Connected without a deterministic proof: the agent judges the session on an account page.
+  unverified?: true
+  // The sign-in window sits on a loaded page of the supplier's site that is not a sign-in page.
+  onSitePage?: boolean
+  // The page that window rests on, and since when, while nothing is being typed.
+  rest?: { page: string; since: number }
+  // Read path of the primary-origin page that window shows.
+  windowPath?: string
+  // Latest page of the site that ended on a credential form; `url` keeps its query in memory only.
+  signInPage?: { page: string; url: string }
+  // The current or last sign-in window was opened over a session that was already connected.
+  reopened?: true
+  // Address the current or last sign-in window was opened on, when it was not the sign-in destination.
+  loginPage?: string
 }
 
 export const portals = new Map<string, ConnectorPortalEntry>()
@@ -85,8 +104,10 @@ export function closeConnectorPortal(profileId: string, taskId: string): void {
   }
 }
 
+/** `owner` marks the owner's own action, the only one that lifts a window the owner closed. */
 export function prepareConnectorPortal(
-  input: ConnectorPortalRequest
+  input: ConnectorPortalRequest,
+  owner = false
 ): ConnectorPortalEntry | undefined {
   if (!input.isCurrent()) {
     return
@@ -95,8 +116,13 @@ export function prepareConnectorPortal(
   let entry = portals.get(key)
   if (entry && entry.input.origin === input.origin && entry.input.portal === input.portal) {
     entry.input = input
+    if (owner) {
+      entry.ownerClosed = false
+    }
     return entry
   }
+  const ownerClosed =
+    !owner && entry?.ownerClosed === true && (!hasVerifiedSession(entry) || entry.unverified)
   if (entry) {
     release(entry)
   }
@@ -109,7 +135,8 @@ export function prepareConnectorPortal(
     input,
     ...createConnectorObservationSession(input),
     state: 'ready',
-    sawChallenge: false
+    sawChallenge: false,
+    ...(ownerClosed && { ownerClosed })
   }
   portals.set(key, entry)
   return entry
@@ -127,6 +154,7 @@ export function expireConnectorPortalSession(
   if (!entry || !current(entry) || entry.origin !== origin || !hasVerifiedSession(entry)) {
     return
   }
+  void forgetConnectorSignInCookies(profileId, entry.input.origin)
   const input = entry.input
   release(entry)
   const next = prepareConnectorPortal(input)

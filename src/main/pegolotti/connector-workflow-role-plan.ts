@@ -4,6 +4,10 @@ import {
   connectorProgramRoles,
   type ConnectorProgramRole
 } from '../../shared/pegolotti-connector-program'
+import {
+  connectorRouteOrigin,
+  isConnectorLinkedRouteRole
+} from '../../shared/pegolotti-connector-linked-site'
 import type {
   ConnectorWorkflowPhase,
   ConnectorWorkflowRecord,
@@ -61,6 +65,17 @@ export function retireConnectorWorkflowRoles(
 }
 
 function roleSource(manifest: PegolottiConnectorManifest, role: ConnectorProgramRole) {
+  const path = roleRoute(manifest, role)
+  const routed = role === 'cartChange' || role === 'orderConditions' ? 'cart' : role
+  const origin =
+    manifest.version === 1 && isConnectorLinkedRouteRole(routed)
+      ? connectorRouteOrigin(manifest, routed)
+      : manifest.origin
+  // A route served by a linked shop is observed under that shop's origin.
+  return path && origin !== manifest.origin ? origin + path : path
+}
+
+function roleRoute(manifest: PegolottiConnectorManifest, role: ConnectorProgramRole) {
   if (role === 'cartChange' || role === 'orderConditions') {
     return manifest.routes.cart
   }
@@ -71,6 +86,14 @@ function roleSource(manifest: PegolottiConnectorManifest, role: ConnectorProgram
     return 'orders' in manifest.routes ? manifest.routes.orders : undefined
   }
   return manifest.routes[role]
+}
+
+/** Fixed reads a role declares on a linked shop, keyed by origin as their observations are. */
+function linkedRoleSources(manifest: PegolottiConnectorManifest, role: ConnectorProgramRole) {
+  const reads = manifest.version === 1 ? (manifest.programs?.[role]?.reads ?? []) : []
+  return reads.flatMap(({ origin, path }) =>
+    origin && origin !== manifest.origin && !path.includes(':') ? [origin + path] : []
+  )
 }
 
 function lock(step: ConnectorWorkflowStep, blockedBy: ConnectorWorkflowStep['phase']) {
@@ -177,7 +200,10 @@ export function bindConnectorWorkflowRoleSources(
       readRole(role.role) ||
       boundCart ||
       (record.observedPaths?.length &&
-        (role.role === 'account' || (source && record.observedPaths.includes(source))))
+        (role.role === 'account' ||
+          [source, ...linkedRoleSources(manifest, role.role)].some(
+            (path) => path && record.observedPaths?.includes(path)
+          )))
     ) {
       Object.assign(discovery, {
         state: 'verified',

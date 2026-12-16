@@ -8,7 +8,8 @@ import {
 
 const authorizationPath = /(?:^|\/)(?:authorize|authorization|oauth\d*)(?:[/.\-_]|$)/i
 
-function observedLoginTarget(target: URL, portalOrigin: string): boolean {
+/** A same-site sign-in or authorization page reached from the portal, never a token or PKCE exchange. */
+export function observedLoginTarget(target: URL, portalOrigin: string): boolean {
   const domain = getDomain(new URL(portalOrigin).hostname, { allowPrivateDomains: true })
   return Boolean(
     domain &&

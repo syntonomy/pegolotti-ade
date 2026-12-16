@@ -51,7 +51,11 @@ function portal(hidden: 'signed_in' | 'no_credentials') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the session ports used by portal onboarding.
     return {
       read,
-      observeRenderedPage: async (target: { url?: string }) => ({ url: target.url, links: [] }),
+      observeRenderedPage: async (target: { url?: string }) => ({
+        url: target.url,
+        links: [],
+        responses: []
+      }),
       confirmLoginDestination: async () => {},
       signInAutomatically: async () => hidden,
       takeCapturedSignIn: () => signIn,

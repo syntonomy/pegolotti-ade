@@ -55,7 +55,7 @@ export async function verifyRenderedObservation() {
   assertHidden()
   const origin = 'https://supplier.native-edit.invalid'
   const sessions = new Set()
-  let mutated = false
+  let submitted = false
   let announceSlow
   const slowStarted = new Promise((resolve) => {
     announceSlow = resolve
@@ -64,8 +64,8 @@ export async function verifyRenderedObservation() {
     const url = new URL(request.url)
     assert.equal(url.origin, origin)
     if (request.method !== 'GET') {
-      mutated = true
-      return new Response('Unexpected write', { status: 409 })
+      submitted ||= url.pathname === '/checkout/submit'
+      return new Response('Write refused', { status: 409 })
     }
     if (url.pathname === '/slow') {
       announceSlow()
@@ -85,11 +85,12 @@ export async function verifyRenderedObservation() {
       <input type="password" style="display:none" value="FICTITIOUS-PASSWORD">
       <a href="/next?segment=FICTITIOUS-PRIVATE-QUERY">Continue</a>
       <form method="GET" action="/shop"><input type="search" name="q"></form>
-      <script>fetch('/catalogue-data?segment=FICTITIOUS-PRIVATE-QUERY&__t=1')
+      <script>fetch('/catalogue-data?segment=grossistes&token=FICTITIOUS-QUERY-TOKEN&__t=1')
         .then(response => response.json()).then(data => {
           const item = data.products[0];
           document.getElementById('catalogue').textContent = item.name + ' ' + item.price;
-        });fetch('/cart/add', {method:'POST', body:'fictitious'}).catch(() => {});</script>
+        });fetch('/cart/add', {method:'POST', body:'fictitious'}).catch(() => {});
+        fetch('/checkout/submit', {method:'POST', body:'fictitious'}).catch(() => {});</script>
       </body></html>`,
       { headers: { 'content-type': 'text/html' } }
     )
@@ -139,8 +140,13 @@ export async function verifyRenderedObservation() {
     const json = observed.responses.find((response) => response.url === `${origin}/catalogue-data`)
     assert.deepEqual(json?.body.value.products, [{ name: 'Carottes', price: 12.4 }])
     assert.deepEqual(json.queryKeys, ['segment', '__t'])
+    assert.equal(json.query, '?segment=grossistes&token=[masqué]&__t=1')
     assert.ok(!JSON.stringify(observed).includes('FICTITIOUS-'))
-    assert.equal(mutated, false)
+    assert.equal(submitted, false)
+    assert.deepEqual(
+      observed.blocked.map(({ method, url, reason }) => ({ method, url, reason })),
+      [{ method: 'POST', url: `${origin}/checkout/submit`, reason: 'order-submission' }]
+    )
     const next = observed.links.find((link) => link.url === `${origin}/next`)
     const followed = await supplier.observeRenderedPage(
       { kind: 'follow', reference: next.reference },

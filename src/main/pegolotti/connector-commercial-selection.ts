@@ -33,35 +33,20 @@ export function readConnectorCommercialSelection(spec: string, seedOrigin: strin
   }
 }
 
-export function recordConnectorCommercialSelection(
+function updateConnectorTaskSpec(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   taskId: string,
-  seedOrigin: string,
-  candidate: SupplierCommercialCandidate,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  edit: (spec: string) => string | null
 ): void {
   const db = runtime.getOrchestrationDb()
   const task = db.getTask(taskId)
   if (!task || !isCurrent() || !['ready', 'dispatched'].includes(task.status)) {
     throw new Error('La demande de connecteur a changé.')
   }
-  const previous = readConnectorCommercialSelection(task.spec, seedOrigin)
-  if (previous && previous.origin === candidate.origin && previous.portal === candidate.url) {
+  const spec = edit(task.spec)
+  if (spec === null || spec === task.spec) {
     return
-  }
-  const specification = task.spec
-    .split('\n')
-    .filter((line) => !line.startsWith(selectionPrefix))
-    .join('\n')
-  const spec = `${specification}\n${selectionPrefix}${JSON.stringify({
-    seedOrigin,
-    url: candidate.url,
-    sourceUrl: candidate.sourceUrl,
-    siteRef: candidate.siteRef,
-    proof: candidate.proof
-  })}`
-  if (!readConnectorCommercialSelection(spec, seedOrigin)) {
-    throw new Error('La destination commerciale observée est invalide.')
   }
   const result = db.db
     .prepare('UPDATE tasks SET spec = ? WHERE id = ? AND run_id = ? AND status = ? AND spec = ?')
@@ -69,4 +54,34 @@ export function recordConnectorCommercialSelection(
   if (result.changes !== 1 || !isCurrent()) {
     throw new Error('La demande de connecteur a changé pendant la sélection.')
   }
+}
+
+export function recordConnectorCommercialSelection(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  taskId: string,
+  seedOrigin: string,
+  candidate: SupplierCommercialCandidate,
+  isCurrent: () => boolean
+): void {
+  updateConnectorTaskSpec(runtime, taskId, isCurrent, (current) => {
+    const previous = readConnectorCommercialSelection(current, seedOrigin)
+    if (previous && previous.origin === candidate.origin && previous.portal === candidate.url) {
+      return null
+    }
+    const specification = current
+      .split('\n')
+      .filter((line) => !line.startsWith(selectionPrefix))
+      .join('\n')
+    const spec = `${specification}\n${selectionPrefix}${JSON.stringify({
+      seedOrigin,
+      url: candidate.url,
+      sourceUrl: candidate.sourceUrl,
+      siteRef: candidate.siteRef,
+      proof: candidate.proof
+    })}`
+    if (!readConnectorCommercialSelection(spec, seedOrigin)) {
+      throw new Error('La destination commerciale observée est invalide.')
+    }
+    return spec
+  })
 }

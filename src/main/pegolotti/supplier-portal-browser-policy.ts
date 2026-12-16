@@ -6,9 +6,14 @@ export type SupplierPortalPolicy = {
   loginRedirectUrl?: string
   readUrl: (value: string) => URL | null
   retryReadUrl?: (url: URL) => boolean
-  navigationOrigins?: readonly string[]
   resourceOrigins?: readonly string[]
+  // Hosts the supplier's pages reference: the session's own GET reads reach them, windows do not.
+  referencedReadOrigin?: (origin: string) => boolean
+  // A GET read redirected off the site: the target to follow, or null to refuse it.
+  followReadRedirect?: (value: string) => URL | null
   formReadPaths?: ReadonlySet<string>
+  // Origin of cart writes when the cart lives on another origin of the site; the primary otherwise.
+  cartOrigin?: string
   cartUrl?: (value: string) => URL | null
   cartFollowGetRedirects?: boolean
   jsonPostPaths?: readonly string[]
@@ -16,9 +21,10 @@ export type SupplierPortalPolicy = {
 
 import type { BrowserWindow, Session } from 'electron'
 import { isCookieDebuggerHelperRequest } from '../browser/cookies/browser-cookie-debugger-session'
-import { sameSupplierOrigin } from './supplier-portal-http-request'
+import { sameSupplierOrigin, sameSupplierSite } from './supplier-portal-origin'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierLoginCredentialCapture } from './supplier-login-credential-capture'
+import { logConnectorPortalRefusal } from './connector-portal-refusal-log'
 import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
 import {
   allowsSupplierLoginDisplayResource,
@@ -44,6 +50,8 @@ export type SupplierPortalLogin = {
   identity: SupplierLoginIdentity
   /** Only the window the owner sees may load anti-bot challenges; hidden sign-in must stop at them. */
   ownerSolvesChallenges?: boolean
+  /** A window ADE drives on its own: never revealed, and it yields to the owner's window. */
+  hidden?: true
   staticOrigins?: ReadonlySet<string>
   scripts?: ReturnType<typeof supplierLoginScriptPolicy>
   credentialCapture?: SupplierLoginCredentialCapture
@@ -127,11 +135,23 @@ export function configureSupplierPortalBrowser(
           (policy.resourceOrigins ?? []).some((origin) =>
             Boolean(sameSupplierOrigin(details.url, origin))
           ) ||
+          (details.webContentsId === undefined &&
+            details.method === 'GET' &&
+            policy.referencedReadOrigin?.(URL.parse(details.url)?.origin ?? '') === true) ||
           login?.scripts?.(details) === true ||
           Boolean(login && allowsSupplierLoginDisplayResource(details)) ||
           Boolean(
             login?.staticOrigins && allowsSupplierLoginStaticResource(login.staticOrigins, details)
           ))
+    if (!allowed && details.webContentsId === undefined) {
+      // A request of the session itself or of a worker: no window guard saw it.
+      logConnectorPortalRefusal({
+        tool: 'session',
+        code: 'session-default',
+        method: details.method,
+        url: details.url
+      })
+    }
     answer({ cancel: !allowed })
   })
   restrictSupplierPreviewDocument(
@@ -149,9 +169,15 @@ export function configureSupplierPortalBrowser(
         details.statusCode < 300 &&
         details.responseHeaders
       ) {
-        if (sameSupplierOrigin(details.url, policy.origin)) {
+        if (
+          sameSupplierOrigin(details.url, policy.origin) ||
+          sameSupplierSite(details.url, policy.origin)
+        ) {
           login.staticOrigins = supplierLoginStaticOrigins(details.responseHeaders)
-          login.scripts = supplierLoginScriptPolicy(details.responseHeaders, policy.origin)
+          login.scripts = supplierLoginScriptPolicy(
+            details.responseHeaders,
+            new URL(details.url).origin
+          )
           login.identity.observePortal(details.responseHeaders)
         } else {
           const identity = login.identity.activeIdentityOrigin()

@@ -14,6 +14,15 @@ export type ConnectorRecoveryEvidence = {
   workerBlock?: string
   /** The running app's commit, when the build carries one. */
   build?: string
+  /** ADE's own portal session is verified for this task. */
+  portalSignedIn?: boolean
+}
+
+/** The worker stopped on the owner's sign-in: only that sign-in, never another attempt, resumes it. */
+function connectorRecoveryAwaitsSignIn(
+  evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock' | 'portalSignedIn'>
+): boolean {
+  return evidence.workerBlock === 'portal-user-action-required' && !evidence.portalSignedIn
 }
 
 export function connectorRecoveryFailure(
@@ -114,6 +123,9 @@ export function connectorRecoveryWaitCode(
   record: ConnectorWorkflowRecord,
   evidence: ConnectorRecoveryEvidence & { waitReason?: 'coordinator' }
 ): string {
+  if (connectorRecoveryAwaitsSignIn(evidence)) {
+    return 'portal-user-action-required'
+  }
   const failure = connectorRecoveryFailure(record)
   const human = [...record.steps, ...record.roles.flatMap((role) => role.steps)].find(
     (step) => step.state === 'waiting-user'
@@ -141,6 +153,7 @@ export function connectorRecoveryDecision(
   if (
     evidence.state === 'unknown' ||
     evidence.state === 'waiting-user' ||
+    connectorRecoveryAwaitsSignIn(evidence) ||
     record.steps.some((step) => step.state === 'waiting-user') ||
     connectorRecoveryNeedsUser(failure.code)
   ) {
@@ -287,7 +300,7 @@ export function connectorRecoveryInstructions(
       ? 'Le manifeste et ses tests sont conservés dans le brouillon natif. Reprends ces artefacts ; corrige seulement le diagnostic et ses prérequis manquants.'
       : 'Aucun brouillon natif complet n’a été retrouvé. Consulte les observations de cette même demande, sans inventer des preuves.',
     'Les preuves existantes restent celles du registre : un script proposé ne prouve ni une lecture réelle ni un test réussi.',
-    'Si le portail est ready, closed ou failed, appelle observer_portail_fournisseur({connexion:true}) pour contrôler la session existante. renouveler:true ne connecte pas le portail. Poursuis seulement après connected ; attends l’utilisateur si ADE renvoie awaiting-login, une autorisation manquante ou une restauration incertaine.',
+    'Si le portail est ready, closed ou failed, appelle observer_portail_fournisseur({connexion:true}) pour contrôler la session existante. renouveler:true ne connecte pas le portail. Poursuis après connected ; si ADE renvoie session=unverified, juge toi-même la session sur une page de compte, sans saisir d’identifiants, et termine avec portal-user-action-required (page et raison exactes) si le site redemande la connexion. Attends l’utilisateur si ADE renvoie awaiting-login, une autorisation manquante ou une restauration incertaine.',
     'Observe librement en lecture seule ; les écritures sont réservées à tester_manifeste_connecteur(panierReel:true), avec sonde bornée et restauration. Aucune commande finale ni paiement.',
     'Exécute recette-fictive puis recette-portail selon leurs prérequis, livre le même connecteur seulement après validation native. Ne marque aucune étape toi-même.',
     'Si le même diagnostic persiste après correction, conserve le brouillon et indique le code natif précis ; ne masque pas une limite du moteur par un catalogue partiel.'

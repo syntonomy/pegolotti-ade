@@ -28,7 +28,7 @@ export class SupplierPortalSessionAccess {
     private readonly policy: SupplierPortalPolicy,
     private readonly portal: Session,
     private readonly extension: SupplierPortalExtensionSession,
-    private readonly lifetime: AbortSignal,
+    readonly lifetime: AbortSignal,
     private readonly options?: Pick<
       SupplierPortalSessionOptions,
       'readDeadline' | 'onCookieRestoreFailure' | 'rememberSignIn'
@@ -103,6 +103,7 @@ export class SupplierPortalSessionAccess {
               session: this.portal,
               name: this.policy.name,
               readUrl: (url) => this.policy.readUrl(url),
+              followReadRedirect: this.policy.followReadRedirect,
               readDeadline: this.readDeadline,
               loginRedirectUrl: this.policy.loginRedirectUrl,
               lifetime: this.lifetime

@@ -4,6 +4,7 @@ import type { connectorPortalToolInput } from './pegolotti-codex-connector-porta
 import type { createConnectorPortalDiscovery } from '../pegolotti/connector-portal-discovery'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import { readPreparedConnectorPortalState } from '../pegolotti/connector-portal-registry'
+import { CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS } from '../pegolotti/connector-onboarding-worker'
 import {
   inspectConnectorPublicPortal,
   openPreparedConnectorPortal,
@@ -22,13 +23,14 @@ type Scope = {
 const unavailable = { success: false, text: 'Cette observation du fournisseur est indisponible.' }
 
 export async function readConnectorPage(
-  discovery: Pick<ReturnType<typeof createConnectorPortalDiscovery>, 'readEvidence'>,
+  discovery: Pick<ReturnType<typeof createConnectorPortalDiscovery>, 'readAddress'>,
   path: string | undefined,
   current: () => boolean,
-  documentsOnly: boolean
+  documentsOnly: boolean,
+  read?: Parameters<ReturnType<typeof createConnectorPortalDiscovery>['readAddress']>[2]
 ) {
-  const page = await discovery.readEvidence(path, current)
-  return documentsOnly
+  const page = await discovery.readAddress(path, current, read)
+  return documentsOnly && 'links' in page
     ? { path: page.path, links: page.links.map(({ path }) => path), scripts: page.scripts }
     : page
 }
@@ -57,7 +59,7 @@ export async function invokeConnectorObservationAction(
               code: 'portal-session-unverified',
               next: { tool: 'observer_portail_fournisseur', arguments: { connexion: true } },
               instruction:
-                'Appelle connexion:true pour vérifier la session existante ou ouvrir la connexion officielle. renouveler:true relit une observation et ne connecte pas le portail. Attends l’utilisateur seulement si ADE renvoie awaiting-login.'
+                'Appelle connexion:true : ADE contrôle la session ou ouvre la fenêtre de connexion au propriétaire. renouveler:true ne connecte pas le portail.'
             })
           }
         : unavailable
@@ -78,11 +80,24 @@ export async function invokeConnectorObservationAction(
     return isCurrent() ? { success: true, text: JSON.stringify(result) } : unavailable
   }
   if (connexion) {
-    const result = await openPreparedConnectorPortal(profileId, taskId, signal, isCurrent)
-    const waiting = result.state === 'awaiting-login' && {
-      instruction:
-        'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE détecte cette connexion et te relance seul : ne fais pas demander au propriétaire de la confirmer.'
-    }
+    const result = await openPreparedConnectorPortal(
+      profileId,
+      taskId,
+      signal,
+      isCurrent,
+      connexion === true ? undefined : connexion.page
+    )
+    const instruction =
+      'ownerClosed' in result && 'session' in result
+        ? `Le propriétaire a fermé la fenêtre de connexion ; ADE ne la rouvre pas. ${CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS}`
+        : 'ownerClosed' in result
+          ? 'Le propriétaire a fermé la fenêtre de connexion sans connexion vérifiée. Ne rappelle pas connexion : termine avec worker_done outcome=failed, blockedCode="portal-user-action-required". Indique la page et la raison. ADE reprend seul quand le propriétaire rouvre le portail et se connecte.'
+          : result.state === 'awaiting-login'
+            ? 'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE te relance seul dès que la fenêtre quitte le formulaire : ne fais pas demander au propriétaire de la confirmer.'
+            : 'session' in result
+              ? CONNECTOR_UNVERIFIED_SESSION_INSTRUCTIONS
+              : undefined
+    const waiting = instruction && { instruction }
     return isCurrent()
       ? { success: true, text: JSON.stringify({ ...result, ...waiting }) }
       : unavailable
@@ -92,8 +107,8 @@ export async function invokeConnectorObservationAction(
     if (!latest || !isCurrent()) {
       return unavailable
     }
-    const action =
-      pageRendue.action === 'ouvrir'
+    const action = {
+      ...(pageRendue.action === 'ouvrir'
         ? { kind: 'open' as const, url: new URL(pageRendue.chemin, latest.origin).href }
         : pageRendue.action === 'suivre'
           ? { kind: 'follow' as const, reference: pageRendue.reference }
@@ -101,7 +116,9 @@ export async function invokeConnectorObservationAction(
               kind: 'search' as const,
               reference: pageRendue.reference,
               text: pageRendue.texte
-            }
+            }),
+      ...(pageRendue.reponses && { responses: pageRendue.reponses })
+    }
     const result = await observeConnectorRenderedPortal(
       profileId,
       taskId,

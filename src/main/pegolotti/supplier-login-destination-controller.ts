@@ -22,6 +22,7 @@ import {
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
 import { closeSupplierLoginWhenSignedIn } from './supplier-login-completion'
 import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
+import { mayNavigateSupplierPortal } from './supplier-portal-origin'
 
 export class SupplierLoginDestinationController {
   private readonly root: string
@@ -61,9 +62,16 @@ export class SupplierLoginDestinationController {
     createWindow: (identity: SupplierLoginIdentity) => BrowserWindow
     onReturn: () => void
     observe?: (window: BrowserWindow) => void
+    // A page of the supplier's site that asked for credentials; the resolved destination otherwise.
+    startUrl?: string
   }): Promise<void> {
     const existing = ports.current()
-    if (existing && !existing.window.isDestroyed()) {
+    if (existing?.hidden) {
+      ports.assign(undefined)
+      if (!existing.window.isDestroyed()) {
+        existing.window.destroy()
+      }
+    } else if (existing && !existing.window.isDestroyed()) {
       existing.onReturn = ports.onReturn
       safelyRevealWindow(existing.window)
       return
@@ -86,11 +94,16 @@ export class SupplierLoginDestinationController {
     ports: Parameters<SupplierLoginDestinationController['open']>[0]
   ): Promise<void> {
     this.lifetime.throwIfAborted()
-    const destination = await this.select()
+    // It opens as is, under its own origin's identity rules.
+    const start =
+      ports.startUrl && mayNavigateSupplierPortal(this.policy, ports.startUrl)
+        ? ports.startUrl
+        : null
+    const destination = start ?? (await this.select())
     this.lifetime.throwIfAborted()
     const scope = new AbortController()
     const identity = new SupplierLoginIdentity(
-      this.policy.origin,
+      start ? new URL(start).origin : this.policy.origin,
       AbortSignal.any([this.lifetime, scope.signal])
     )
     const window = ports.createWindow(identity)

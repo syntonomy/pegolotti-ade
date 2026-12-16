@@ -1,10 +1,10 @@
 import type { PegolottiEasyCmdInvoiceSource } from '../../shared/pegolotti-connector-manifest'
 import { isConnectorDocumentReadPath } from './connector-portal-route-policy'
-import {
-  readConnectorInvoiceResource,
-  type createConnectorObservationSession,
-  type PegolottiConnectorPortalEvidence
+import type {
+  createConnectorObservationSession,
+  PegolottiConnectorPortalEvidence
 } from './connector-portal-observation'
+import { readConnectorInvoiceResource } from './connector-portal-document-read'
 import { easyCmdInvoiceHtml, invoiceDocumentLinks } from './easycmd-invoice-reader'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import type { observeConnectorOrderHistory } from './easycmd-order-evidence'

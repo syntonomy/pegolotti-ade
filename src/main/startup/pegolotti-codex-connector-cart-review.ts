@@ -6,6 +6,7 @@ import {
 } from '../pegolotti/connector-workflow-authoring'
 import type { createConnectorPortalDiscovery } from '../pegolotti/connector-portal-discovery'
 import { recordConnectorCartReview } from '../pegolotti/connector-cart-review'
+import { connectorPathKey, connectorSiteUrl } from '../pegolotti/connector-portal-origin-scope'
 import { connectorWorkflowDigest } from '../pegolotti/connector-workflow-plan'
 import { SupplierPortalContractError } from '../pegolotti/supplier-failure-log'
 import type { CodexStructuredDynamicToolOrigin } from '../codex/structured/tools/codex-structured-dynamic-tool'
@@ -49,18 +50,12 @@ export async function reviewConnectorCartEntry(
     throw new SupplierPortalContractError('L’examen exige le workflow courant du fournisseur.')
   }
   const paths = input.sources.map((path) => {
-    const url = URL.parse(path, context.origin)
-    if (
-      !url ||
-      url.origin !== context.origin ||
-      url.username ||
-      url.password ||
-      url.hash ||
-      !record.observedPaths?.includes(url.pathname)
-    ) {
+    const url = connectorSiteUrl(path, context.origin)
+    const key = url && connectorPathKey(context.origin, url)
+    if (!url || !key || url.hash || !record.observedPaths?.includes(key)) {
       throw new SupplierPortalContractError('Examine les sources authentifiées avant de conclure.')
     }
-    return { requested: path, path: url.pathname }
+    return { requested: path, path: key }
   })
   const observations = new Map<string, unknown[]>()
   for (const { requested, path } of paths) {

@@ -1,4 +1,5 @@
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
+import { mayNavigateSupplierPortal } from './supplier-portal-origin'
 import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
 
 const assetTypes: Readonly<Record<string, RegExp>> = {
@@ -15,12 +16,14 @@ export function allowsSupplierRenderedReadResource(
   resource: URL,
   type: string
 ): boolean {
+  const onSite = (value: string | undefined) =>
+    value !== undefined && mayNavigateSupplierPortal(policy, value)
   if (type === 'xhr' || type === 'fetch' || type === 'other') {
-    return policy.readUrl(resource.href)?.origin === policy.origin
+    return onSite(policy.readUrl(resource.href)?.origin)
   }
   if (
     !assetTypes[type]?.test(resource.pathname) ||
-    ![policy.origin, ...(policy.resourceOrigins ?? [])].includes(resource.origin) ||
+    !(onSite(resource.origin) || policy.resourceOrigins?.includes(resource.origin)) ||
     !supplierObservationResourceUrl(resource.href) ||
     resource.searchParams.size > 8
   ) {

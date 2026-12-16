@@ -1,10 +1,10 @@
 import { connectorObservedPath, isConnectorDocumentReadPath } from './connector-portal-route-policy'
 import {
   observeConnectorPortalPage,
-  withObservedDocumentRead,
   type createConnectorObservationSession,
   type PegolottiConnectorPortalEvidence
 } from './connector-portal-observation'
+import { withObservedDocumentRead } from './connector-portal-document-read'
 import { verifyObservedPrestaShopDocuments } from './prestashop-portal-proof'
 import { SupplierPortalContextError } from './supplier-failure-log'
 import type { ConnectorDocumentRequirements } from './connector-observed-documents'

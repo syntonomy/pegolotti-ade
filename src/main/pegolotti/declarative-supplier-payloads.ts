@@ -23,23 +23,34 @@ const date = z.iso.date().nullable()
 const portalUrl = z.string().max(2048).nullish()
 const id = declarativeSupplierReference
 
+/** Resolves against the origin serving the route; absolute addresses may name any accepted origin. */
 export function declarativeSupplierProductUrl(
   origin: string,
-  value?: string | null
+  value?: string | null,
+  accepted: readonly string[] = [origin]
 ): string | null {
   if (!value) {
     return null
   }
   const url = URL.parse(value, origin)
-  return url?.origin === origin && !url.username && !url.password && !url.search && !url.hash
+  return url &&
+    accepted.includes(url.origin) &&
+    !url.username &&
+    !url.password &&
+    !url.search &&
+    !url.hash
     ? url.href
     : null
 }
 
-export function declarativeSupplierPrices(origin: string, prices?: PegolottiCataloguePrice[]) {
+export function declarativeSupplierPrices(
+  origin: string,
+  prices?: PegolottiCataloguePrice[],
+  accepted: readonly string[] = [origin]
+) {
   return prices?.map((price) => ({
     ...price,
-    sourceUrl: declarativeSupplierProductUrl(origin, price.sourceUrl)
+    sourceUrl: declarativeSupplierProductUrl(origin, price.sourceUrl, accepted)
   }))
 }
 

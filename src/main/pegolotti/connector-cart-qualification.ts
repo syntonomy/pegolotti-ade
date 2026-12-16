@@ -1,3 +1,4 @@
+import { connectorRouteOrigin } from '../../shared/pegolotti-connector-linked-site'
 import { connectorCartRecoveryStatus } from '../../shared/pegolotti-connector-cart-recovery'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type {
@@ -47,7 +48,17 @@ export function connectorCartQualificationIssue(
   }
   const cart = record.roles.find(({ role }) => role === 'cart')
   const discovery = cart?.steps.find(({ phase }) => phase === 'decouvrir')
+  const cartOrigin = manifest.version === 1 ? connectorRouteOrigin(manifest, 'cart') : undefined
   if (discovery?.state === 'verified') {
+    // A cart served by a linked shop must have been read on that same shop.
+    if (
+      manifest.routes.cart &&
+      cartOrigin &&
+      cartOrigin !== manifest.origin &&
+      !record.observedPaths?.includes(cartOrigin + manifest.routes.cart)
+    ) {
+      return required()
+    }
     return manifest.routes.cart
       ? null
       : issue(
