@@ -32691,6 +32691,16 @@
       "assistantAgent": "Assistant",
       "home": "Home",
       "info": "Info",
+      "followUp": {
+        "tab": "Follow-up",
+        "title": "Pegolotti follow-up",
+        "now": "Right now",
+        "check": "To check",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "earlier": "Earlier",
+        "empty": "No activity yet."
+      },
       "supplierHome": {
         "cart": "Current cart",
         "emptyCart": "This supplier’s cart is empty.",

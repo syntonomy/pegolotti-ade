@@ -7,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { PegolottiFollowUp } from '@/components/pegolotti/conversations/PegolottiFollowUp'
 import { useAppStore } from '@/store'
 import {
   getPegolottiBusinessPage,
@@ -21,6 +22,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 
 const keepConversation = () => {}
+const TAB_CLASS =
+  'shrink-0 border-b-[3px] px-0.5 pt-5 pb-4 text-[13.5px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** Which part of a supplier's record a profile tab shows; undefined for a whole page. */
 function profilePart(route: PegolottiVisibleRoute | undefined): string | undefined {
@@ -93,6 +96,22 @@ export function PegolottiAssistantWorkArea({
       >
         {navigation.conversationTabs ? (
           <div role="tablist" className="flex min-w-0 items-center gap-4 overflow-x-auto">
+            {navigation.conversationFollowUp && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!screen}
+                className={cn(
+                  TAB_CLASS,
+                  screen
+                    ? 'border-transparent text-muted-foreground hover:text-foreground'
+                    : 'border-[var(--pegolotti-yellow)] text-foreground'
+                )}
+                onClick={navigation.showConversationFollowUp}
+              >
+                {t('pegolotti.conversations.followUp.tab', 'Follow-up')}
+              </button>
+            )}
             {navigation.conversationTabs.map((tab) => {
               const page = getPegolottiBusinessPage(tab.surface)
               const part = profilePart(tab)
@@ -104,7 +123,7 @@ export function PegolottiAssistantWorkArea({
                   role="tab"
                   aria-selected={selected}
                   className={cn(
-                    'shrink-0 border-b-[3px] px-0.5 pt-5 pb-4 text-[13.5px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    TAB_CLASS,
                     selected
                       ? 'border-[var(--pegolotti-yellow)] text-foreground'
                       : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -167,6 +186,11 @@ export function PegolottiAssistantWorkArea({
             navigation={workspace}
             expertMode={false}
             assistantDetailContainer={detailContainer}
+          />
+        ) : navigation.conversationFollowUp ? (
+          <PegolottiFollowUp
+            onOpen={navigation.openConversation}
+            onOpenWatch={(productId) => void navigation.openDiscoveryWatch(productId)}
           />
         ) : (
           <p className="m-auto max-w-sm px-6 text-center text-sm text-muted-foreground">

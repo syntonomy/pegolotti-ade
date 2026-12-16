@@ -150,6 +150,9 @@ export function usePegolottiMainAssistantRoute(
         : undefined,
     [mainAssistantPageOpen, conversations, bot, hosted, commercialAccess]
   )
+  // Pegolotti's own conversation opens on what its agents did, not on a screen.
+  const followUp = Boolean(conversationTabs && bot?.pegolottiManagedRole === 'main-assistant')
+  const showConversationFollowUp = useCallback((): void => setWorkArea(undefined), [])
   const openConversation = useCallback(
     (conversationBot: Bot): void => {
       if (conversationBot.pegolottiManagedRole === 'main-assistant') {
@@ -219,6 +222,8 @@ export function usePegolottiMainAssistantRoute(
         : undefined,
     conversationTabs,
     openConversationTab: showAssistantWorkArea,
+    conversationFollowUp: followUp,
+    showConversationFollowUp,
     openDiscoveryWatch,
     assistantWorkArea:
       mainAssistantPageOpen &&
@@ -226,8 +231,10 @@ export function usePegolottiMainAssistantRoute(
       workArea.scope === activeScope &&
       allowsPegolottiCommercialRoute(workArea.route.surface, commercialAccess)
         ? workArea.route
-        : mainAssistantPageOpen && conversations && bot && hosted
-          ? conversationTabs?.[0]
-          : undefined
+        : followUp
+          ? undefined
+          : mainAssistantPageOpen && conversations && bot && hosted
+            ? conversationTabs?.[0]
+            : undefined
   }
 }

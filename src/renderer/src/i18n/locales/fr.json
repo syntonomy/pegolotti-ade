@@ -24483,6 +24483,16 @@
       "assistantAgent": "Assistant",
       "home": "Accueil",
       "info": "Infos",
+      "followUp": {
+        "tab": "Suivi",
+        "title": "Suivi de Pegolotti",
+        "now": "En ce moment",
+        "check": "À vérifier",
+        "today": "Aujourd’hui",
+        "yesterday": "Hier",
+        "earlier": "Plus tôt",
+        "empty": "Aucune activité pour l’instant."
+      },
       "supplierHome": {
         "cart": "Panier en cours",
         "emptyCart": "Le panier de ce fournisseur est vide.",
