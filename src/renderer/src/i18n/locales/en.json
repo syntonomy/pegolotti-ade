@@ -32674,7 +32674,8 @@
       "needsYou": "Waiting for your answer",
       "unread": "Unread",
       "create": "New conversation",
-      "title": "Conversations"
+      "title": "Conversations",
+      "offers": "{{count}} offers, {{unread}} unread"
     }
   },
   "skills": {

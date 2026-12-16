@@ -24463,6 +24463,7 @@
   "pegolotti": {
     "conversations": {
       "title": "Conversations",
+      "offers": "{{count}} offres, {{unread}} non lues",
       "create": "Nouvelle conversation",
       "replying": "Écrit…",
       "needsYou": "Attend votre réponse",

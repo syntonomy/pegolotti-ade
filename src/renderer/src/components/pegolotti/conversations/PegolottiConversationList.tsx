@@ -15,6 +15,7 @@ import {
 } from '../../../../../shared/pegolotti-conversations'
 import { PegolottiBrandMark } from '../shell/PegolottiBrandMark'
 import { usePegolottiConversationSeen } from './use-pegolotti-conversation-seen'
+import { usePegolottiDiscoveryWatches } from './use-pegolotti-discovery-watches'
 
 /** Reads one agent's home chat; a hook per agent, so each mounts its own reader. */
 function HomeChatReader({
@@ -125,7 +126,7 @@ export function PegolottiConversationListView({
 }: {
   conversations: readonly PegolottiConversation[]
   activeBotId: string | undefined
-  onOpen: (botId: string) => void
+  onOpen: (conversation: PegolottiConversation) => void
   onCreateAgent: () => void
   onOpenSettings: () => void
 }): React.JSX.Element {
@@ -166,11 +167,11 @@ export function PegolottiConversationListView({
       <ul className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
         {conversations.map((conversation) => (
           <ConversationRow
-            key={conversation.botId}
+            key={`${conversation.botId}:${conversation.productId ?? ''}`}
             conversation={conversation}
-            active={conversation.botId === activeBotId}
+            active={!conversation.productId && conversation.botId === activeBotId}
             locale={locale}
-            onOpen={() => onOpen(conversation.botId)}
+            onOpen={() => onOpen(conversation)}
           />
         ))}
       </ul>
@@ -181,11 +182,13 @@ export function PegolottiConversationListView({
 export function PegolottiConversationList({
   activeBotId,
   onOpen,
+  onOpenWatch,
   onCreateAgent,
   onOpenSettings
 }: {
   activeBotId: string | undefined
   onOpen: (bot: Bot) => void
+  onOpenWatch: (productId: string) => void
   onCreateAgent: () => void
   onOpenSettings: () => void
 }): React.JSX.Element {
@@ -226,7 +229,34 @@ export function PegolottiConversationList({
     () => listPegolottiConversations(listed, homeChats),
     [listed, homeChats]
   )
-  const conversations = usePegolottiConversationSeen(profileId, listedConversations, activeBotId)
+  const seenConversations = usePegolottiConversationSeen(
+    profileId,
+    listedConversations,
+    activeBotId
+  )
+  const watched = usePegolottiDiscoveryWatches(profileId)
+  const t = useTranslate()
+  const conversations = useMemo(() => {
+    const discoveryBotId = listed.find((bot) => bot.pegolottiManagedRole === 'discovery')?.id
+    return [
+      ...seenConversations,
+      ...watched.map((product): PegolottiConversation => ({
+        botId: discoveryBotId ?? 'pegolotti-discovery',
+        chatId: undefined,
+        kind: 'watch',
+        title: product.name,
+        productId: product.productId,
+        pinned: false,
+        live: 'idle',
+        lastActiveAt: 0,
+        unread: product.unreadCount > 0,
+        preview: t('pegolotti.conversations.offers', '{{count}} offers, {{unread}} unread', {
+          count: product.offerCount,
+          unread: product.unreadCount
+        })
+      }))
+    ]
+  }, [seenConversations, watched, listed, t])
   return (
     <>
       {listed.map((bot) => (
@@ -235,8 +265,12 @@ export function PegolottiConversationList({
       <PegolottiConversationListView
         conversations={conversations}
         activeBotId={activeBotId}
-        onOpen={(botId) => {
-          const bot = listed.find(({ id }) => id === botId)
+        onOpen={(conversation) => {
+          if (conversation.productId) {
+            onOpenWatch(conversation.productId)
+            return
+          }
+          const bot = listed.find(({ id }) => id === conversation.botId)
           if (bot) {
             onOpen(bot)
           }
