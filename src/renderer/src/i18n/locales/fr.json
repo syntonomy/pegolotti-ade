@@ -308,6 +308,11 @@
         "description": "Afficher les réglages avancés des espaces de travail, des agents et des extensions.",
         "saveError": "Impossible d’enregistrer le mode Expert."
       },
+      "conversations": {
+        "label": "Interface conversations",
+        "description": "Afficher Pegolotti comme une liste de conversations, une par fournisseur. En construction.",
+        "saveError": "Impossible d’enregistrer l’interface conversations."
+      },
       "general": {
         "description": "Version de l’application, mode Expert et relevés en arrière-plan."
       },

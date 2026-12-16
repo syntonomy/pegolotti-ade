@@ -80,6 +80,9 @@ export function updateSettings(
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
   }
+  if ('pegolottiConversations' in updates) {
+    sanitizedUpdates.pegolottiConversations = updates.pegolottiConversations === true
+  }
   if ('pegolottiKeepCollectingWhenClosed' in updates) {
     sanitizedUpdates.pegolottiKeepCollectingWhenClosed =
       updates.pegolottiKeepCollectingWhenClosed !== false

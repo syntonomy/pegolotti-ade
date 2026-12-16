@@ -1949,6 +1949,11 @@
       },
       "accounts": {
         "description": "Pegolotti can use your existing provider sign-ins or switch between accounts you add."
+      },
+      "conversations": {
+        "saveError": "Could not save the conversations interface.",
+        "label": "Conversations interface",
+        "description": "Show Pegolotti as a list of conversations, one per supplier. Under construction."
       }
     }
   },
