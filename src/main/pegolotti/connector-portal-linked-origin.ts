@@ -160,8 +160,17 @@ export function authenticateConnectorLinkedOrigin(
   if (existing) {
     return existing.done
   }
+  const interaction = () => {
+    entry.linkedInteraction = origin
+    return new ConnectorPortalAgentActionError(
+      'La boutique liée demande une action du propriétaire auprès de son service d’identité. Appelle connexion:true : ADE ouvre cette boutique dans la fenêtre de connexion du même compte, puis relance la lecture.'
+    )
+  }
+  if (!visible && entry.linked.ownerStep.has(origin)) {
+    return Promise.reject(interaction())
+  }
   const done = (async () => {
-    const { outcome, reached } = await runSupplierLinkedHandoff({
+    const { outcome, reached, proof } = await runSupplierLinkedHandoff({
       profileId: entry.input.profileId,
       partition: pegolottiConnectorIdForOrigin(entry.origin),
       name: entry.input.name,
@@ -169,6 +178,7 @@ export function authenticateConnectorLinkedOrigin(
       origins: entry.linked.all(),
       identityOrigins: [...entry.linked.identityOrigins],
       visible,
+      ownerConfirms: visible && entry.linked.ownerStep.has(origin),
       // The owner's window belongs to the portal session, not to the call that opened it.
       signal: visible ? entry.session.access.lifetime : signal
     })
@@ -178,6 +188,13 @@ export function authenticateConnectorLinkedOrigin(
     }
     if (outcome === 'authenticated') {
       entry.linked.authenticated.add(origin)
+      entry.linked.ownerStep.delete(origin)
+      // Even after the owner's window, a page proof sends the next bounce back to the owner.
+      if (proof === 'sign-out') {
+        entry.linked.unconfirmed.delete(origin)
+      } else {
+        entry.linked.unconfirmed.add(origin)
+      }
       entry.linkedInteraction = undefined
       entry.linkedClosed = undefined
       // Native cookies only: a relay never offers a captured password for storage.
@@ -185,10 +202,7 @@ export function authenticateConnectorLinkedOrigin(
       return
     }
     if (outcome === 'interaction') {
-      entry.linkedInteraction = origin
-      throw new ConnectorPortalAgentActionError(
-        'La boutique liée demande une action du propriétaire auprès de son service d’identité. Appelle connexion:true : ADE ouvre cette boutique dans la fenêtre de connexion du même compte, puis relance la lecture.'
-      )
+      throw interaction()
     }
     if (outcome === 'closed') {
       entry.linkedClosed = origin
@@ -259,7 +273,7 @@ export async function observeConnectorScopedPage(
 ) {
   const linked = target.origin !== session.origin
   const expire = () => {
-    session.linked.authenticated.delete(target.origin)
+    session.linked.expire(target.origin)
     return new ConnectorPortalAgentActionError(
       'La boutique liée demande une nouvelle authentification. Relis cette page avec chemin et son adresse absolue : ADE refait d’abord le relais de connexion ; si ADE le demande, appelle connexion:true.'
     )

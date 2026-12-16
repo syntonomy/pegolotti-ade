@@ -4,16 +4,15 @@ import { isBackgroundLaunch } from '../window/activation/foreground-activation-p
 import { isConnectorSignInPath } from './connector-portal-route-policy'
 import { connectorAuthorizationPath } from './connector-portal-origin-scope'
 import { allowsSupplierLoginDisplayResource } from './supplier-login-static-resources'
+import {
+  createSupplierLinkedJourney,
+  supplierLinkedPageFlags,
+  supplierLinkedPageObservation,
+  supplierLinkedProof,
+  type SupplierLinkedProof
+} from './supplier-portal-linked-handoff-proof'
 import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
-import {
-  supplierPortalLoginFlags,
-  supplierPortalLoginObservation
-} from './supplier-portal-login-observation'
-import {
-  includesSupplierSiteHost,
-  sameSupplierOrigin,
-  supplierSite
-} from './supplier-portal-origin'
+import { sameSupplierOrigin, supplierSite } from './supplier-portal-origin'
 import { registerSupplierHandoffRequest } from './supplier-portal-readonly-registry'
 import { createSupplierPortalWindow } from './supplier-portal-window'
 
@@ -28,6 +27,7 @@ export type SupplierLinkedHandoffResult = {
   outcome: SupplierLinkedHandoffOutcome
   // Same-site sign-in hosts this relay reached, never admissible as linked shops.
   reached: string[]
+  proof?: SupplierLinkedProof
 }
 
 // Where an identity provider returns the account to a shop (SAML or OIDC POST bindings).
@@ -45,6 +45,8 @@ export function runSupplierLinkedHandoff(handoff: {
   origins: readonly string[]
   identityOrigins: readonly string[]
   visible: boolean
+  // After a page proof already failed a read, only the owner's own closing of the window confirms.
+  ownerConfirms?: boolean
   signal: AbortSignal
 }): Promise<SupplierLinkedHandoffResult> {
   const target = new URL(handoff.url)
@@ -122,7 +124,9 @@ export function runSupplierLinkedHandoff(handoff: {
   const unregister = registerSupplierHandoffRequest(portal, contents.id, requests)
   return new Promise<SupplierLinkedHandoffResult>((resolve) => {
     let settled = false
-    const finish = (outcome: SupplierLinkedHandoffOutcome) => {
+    // The owner's window waits for the owner on a page proof: it counts once they close it.
+    let shown: SupplierLinkedProof | undefined
+    const finish = (outcome: SupplierLinkedHandoffOutcome, proof?: SupplierLinkedProof) => {
       if (settled) {
         return
       }
@@ -134,30 +138,58 @@ export function runSupplierLinkedHandoff(handoff: {
       if (!window.isDestroyed()) {
         window.destroy()
       }
-      resolve({ outcome, reached: [...reached] })
+      resolve({ outcome, reached: [...reached], ...(proof ? { proof } : {}) })
     }
     const cancel = () => finish('cancelled')
     const timer = setTimeout(
-      () => finish(handoff.visible ? 'cancelled' : 'interaction'),
+      () =>
+        shown
+          ? finish('authenticated', shown)
+          : finish(handoff.visible ? 'cancelled' : 'interaction'),
       handoff.visible ? 5 * 60_000 : 30_000
     )
-    const check = async () => {
-      const location = URL.parse(contents.isDestroyed() ? '' : contents.getURL())
+    const journey = createSupplierLinkedJourney(target, identity)
+    contents.on('did-redirect-navigation', (details) => {
+      if (details.isMainFrame) {
+        journey.redirect(details.url)
+      }
+    })
+    contents.on('did-navigate', (_event, value, code) => journey.commit(value, code))
+    const check = async (loaded?: { href: string; commits: number }) => {
+      const href = contents.isDestroyed() ? '' : contents.getURL()
+      const location = URL.parse(href)
       if (settled || !location || contents.isLoading()) {
         return
       }
+      const seen = journey.commits()
       try {
-        const flags = supplierPortalLoginFlags.parse(
-          await readSupplierPortalIsolatedScript(contents, supplierPortalLoginObservation)
+        const flags = supplierLinkedPageFlags.parse(
+          await readSupplierPortalIsolatedScript(contents, supplierLinkedPageObservation)
         )
-        const signIn = flags.challenge || isConnectorSignInPath(location.pathname)
-        // A loaded page proves nothing: the account must show its own visible sign-out control.
-        const signedIn =
-          flags.signOut ||
-          ((hopped || reached.size > 0) &&
-            includesSupplierSiteHost(flags.signOutHosts, target.origin))
-        if (location.origin === target.origin && !signIn && signedIn) {
-          finish('authenticated')
+        if (
+          settled ||
+          contents.isDestroyed() ||
+          contents.isLoading() ||
+          contents.getURL() !== href ||
+          journey.commits() !== seen
+        ) {
+          return
+        }
+        const proof = supplierLinkedProof({
+          location,
+          target,
+          status: journey.status(),
+          journey: journey.journey(),
+          flags,
+          identityHosts: [...handoff.identityOrigins, ...reached].map(
+            (origin) => new URL(origin).hostname
+          ),
+          hopped: hopped || reached.size > 0,
+          settled: loaded?.href === href && loaded.commits === seen
+        })
+        shown = proof && proof !== 'sign-out' ? proof : undefined
+        if (proof === 'sign-out' || (proof && !handoff.ownerConfirms)) {
+          finish('authenticated', proof)
         } else if (!handoff.visible && flags.challenge) {
           finish('interaction')
         }
@@ -170,16 +202,26 @@ export function runSupplierLinkedHandoff(handoff: {
     const loaded = () => {
       void check()
       clearTimeout(settle)
-      settle = setTimeout(() => void check(), 1_500)
+      const snapshot = { href: contents.getURL(), commits: journey.commits() }
+      settle = setTimeout(() => void check(snapshot), 1_500)
     }
     if (handoff.signal.aborted) {
       cancel()
       return
     }
     handoff.signal.addEventListener('abort', cancel, { once: true })
-    window.once('closed', () => finish(handoff.visible ? 'closed' : 'interaction'))
+    window.once('closed', () =>
+      shown ? finish('authenticated', shown) : finish(handoff.visible ? 'closed' : 'interaction')
+    )
+    contents.on('did-start-loading', () => {
+      clearTimeout(settle)
+      shown = undefined
+    })
     contents.on('did-stop-loading', loaded)
-    contents.on('did-navigate-in-page', loaded)
+    contents.on('did-navigate-in-page', () => {
+      shown = undefined
+      loaded()
+    })
     if (handoff.visible) {
       window.once('ready-to-show', () => {
         if (!isBackgroundLaunch() && !window.isDestroyed()) {

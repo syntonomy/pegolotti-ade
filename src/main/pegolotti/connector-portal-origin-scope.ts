@@ -91,6 +91,9 @@ export function createConnectorOriginScope(primary: string) {
   const siblings = new Map<string, SupplierCommercialCandidate>()
   const identityOrigins = new Set<string>()
   const authenticated = new Set<string>()
+  // Relayed on a page proof rather than a sign-out control; a bounce then needs the owner.
+  const unconfirmed = new Set<string>()
+  const ownerStep = new Set<string>()
   const primarySite = supplierSite(primary)
   // Bound by the portal registry: pages read before verification never name shops or identity hosts.
   let hooks: { verified: () => boolean; identity: (origins: string[]) => void } = {
@@ -102,6 +105,8 @@ export function createConnectorOriginScope(primary: string) {
     list.splice(list.indexOf(origin), 1)
     admitted.delete(origin)
     authenticated.delete(origin)
+    unconfirmed.delete(origin)
+    ownerStep.delete(origin)
   }
   const scope = {
     primary,
@@ -110,6 +115,8 @@ export function createConnectorOriginScope(primary: string) {
     siblings,
     identityOrigins,
     authenticated,
+    unconfirmed,
+    ownerStep,
     list,
     all: () => [primary, ...origins],
     bind(next: typeof hooks) {
@@ -117,6 +124,13 @@ export function createConnectorOriginScope(primary: string) {
     },
     verified: () => hooks.verified(),
     reportIdentity: (found: string[]) => hooks.identity(found),
+    /** A scoped read bounced: relay again, or ask the owner when only a page proved the last relay. */
+    expire(origin: string) {
+      authenticated.delete(origin)
+      if (unconfirmed.delete(origin)) {
+        ownerStep.add(origin)
+      }
+    },
     admit(origin: string) {
       origins.add(origin)
       list.push(origin)

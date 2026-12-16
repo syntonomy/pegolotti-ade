@@ -198,7 +198,7 @@ export async function observeConnectorRenderedPortal(
       // A failed linked page may have bounced to its identity provider: relay again next time.
       const linked = request.kind === 'open' && connectorLinkedOrigin(request.url, entry.origin)
       if (!refusal && linked) {
-        entry.linked.authenticated.delete(linked)
+        entry.linked.expire(linked)
       }
       throw refusal ? new ConnectorPortalAgentActionError(refusal) : error
     })
