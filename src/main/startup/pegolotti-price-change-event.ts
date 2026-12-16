@@ -1,8 +1,4 @@
-import {
-  isPegolottiLiveSupplierId,
-  type PegolottiLiveSupplierId,
-  type PegolottiSupplierId
-} from '../../shared/pegolotti'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { readPegolottiSupplierChatResult } from '../../shared/pegolotti-supplier-chat'
 import type { PegolottiService } from '../pegolotti'
 import { postPegolottiSupplierEvent } from './pegolotti-conversation-event'
@@ -10,21 +6,8 @@ import { postPegolottiSupplierEvent } from './pegolotti-conversation-event'
 // A supplier changes many times a day; the same movements are announced once per run of the app.
 const announced = new Map<string, string>()
 
-/** After a supplier changed: announces its new price movements, never failing the change itself. */
-export function announcePegolottiPriceChanges(
-  profileId: string,
-  supplierId: PegolottiSupplierId,
-  service: PegolottiService | undefined
-): void {
-  if (service && isPegolottiLiveSupplierId(supplierId)) {
-    void postPegolottiPriceChanges(profileId, service, supplierId).catch((error: unknown) =>
-      console.warn('[pegolotti] Variation de prix non annoncée.', error)
-    )
-  }
-}
-
 /** Posts the last day's price movements of a supplier's shop in that supplier's conversation. */
-async function postPegolottiPriceChanges(
+export async function postPegolottiPriceChanges(
   profileId: string,
   service: PegolottiService,
   supplierId: PegolottiLiveSupplierId
