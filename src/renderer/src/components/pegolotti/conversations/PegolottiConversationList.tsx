@@ -10,6 +10,7 @@ import {
   pegolottiConversationKind,
   type PegolottiConversation
 } from '../../../../../shared/pegolotti-conversations'
+import { publishPegolottiConversationActivity } from './pegolotti-conversation-activity'
 import { PegolottiConversationListView } from './PegolottiConversationListView'
 import { PegolottiDestinationRail, type PegolottiDestination } from './PegolottiDestinationRail'
 import { usePegolottiConversationSeen } from './use-pegolotti-conversation-seen'
@@ -125,6 +126,7 @@ export function PegolottiConversationList({
       }))
     ]
   }, [seenConversations, watched, listed, t])
+  useEffect(() => publishPegolottiConversationActivity(conversations), [conversations])
   const suppliers = conversations.filter(({ kind }) => kind === 'supplier')
   const others = conversations.filter(({ kind }) => kind !== 'supplier')
   const active = conversations.find(
