@@ -57,7 +57,8 @@ function ConversationRow({
       ? t('pegolotti.conversations.replying', 'Writing…')
       : conversation.live === 'needs-you'
         ? t('pegolotti.conversations.needsYou', 'Waiting for your answer')
-        : conversation.preview
+        : // A reply's preview is its raw Markdown; the row shows words only.
+          conversation.preview?.replace(/[*_`#>]+/g, '').trim()
   return (
     <li>
       <button
