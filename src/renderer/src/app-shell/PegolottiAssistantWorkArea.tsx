@@ -127,30 +127,34 @@ export function PegolottiAssistantWorkArea({
             {t('pegolotti.assistants.4eecdf9d94d0', 'Workspace')}
           </span>
         )}
-        <Select
-          value={screen?.route ?? ''}
-          onValueChange={(route) => {
-            const choice = getPegolottiBusinessPage(route)
-            if (choice) {
-              navigation.openAssistantWorkArea(choice.route)
-            }
-          }}
-        >
-          <SelectTrigger
-            aria-label={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')}
-            size="sm"
-            className="max-w-full"
+        {!navigation.conversationTabs?.some(profilePart) && (
+          <Select
+            value={screen?.route ?? ''}
+            onValueChange={(route) => {
+              const choice = getPegolottiBusinessPage(route)
+              if (choice) {
+                navigation.openAssistantWorkArea(choice.route)
+              }
+            }}
           >
-            <SelectValue placeholder={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')} />
-          </SelectTrigger>
-          <SelectContent>
-            {PEGOLOTTI_BUSINESS_PAGES.filter(({ route }) => available(route)).map(({ route }) => (
-              <SelectItem key={route} value={route}>
-                {pageTitles[route]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              aria-label={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')}
+              size="sm"
+              className="max-w-full"
+            >
+              <SelectValue
+                placeholder={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {PEGOLOTTI_BUSINESS_PAGES.filter(({ route }) => available(route)).map(({ route }) => (
+                <SelectItem key={route} value={route}>
+                  {pageTitles[route]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
       <div
         ref={setDetailContainer}
