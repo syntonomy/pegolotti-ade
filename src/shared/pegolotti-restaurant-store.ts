@@ -22,6 +22,8 @@ export type PegolottiStoreProduct = PegolottiStoreProductInput & {
   id: string
   createdAt: string
   hasSupplierReference?: boolean
+  /** The supplier reference the store shows for this article: its exact one first, as the catalogue has it now. */
+  mainOffer?: PegolottiCatalogueProduct
   pendingSupplierProposalCount?: number
 }
 

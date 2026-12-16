@@ -157,7 +157,14 @@ export function registerPegolottiRestaurantStoreIpc(
   ipcMain.handle('pegolotti:restaurantStore:listProducts', async (event, query: unknown = '') => {
     const service = fromMainWindow(event)
     const products = await service.restaurantStore.listProducts(z.string().max(150).parse(query))
-    return productsWithPendingProposals(service, products)
+    // The store's screen shows pictures; agents read the same list without them.
+    const offers = await service.restaurantStore.mainOffers()
+    return productsWithPendingProposals(
+      service,
+      products.map((product) =>
+        offers[product.id] ? { ...product, mainOffer: offers[product.id] } : product
+      )
+    )
   })
   ipcMain.handle('pegolotti:restaurantStore:product', async (event, rawProductId: unknown) => {
     const store = fromMainWindow(event).restaurantStore

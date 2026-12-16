@@ -1,4 +1,4 @@
-import { ChevronRight, Search } from 'lucide-react'
+import { ChevronRight, LayoutGrid, List, Search } from 'lucide-react'
 import { memo, useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import type {
   PegolottiStoreProduct,
   PegolottiStoreUnit
 } from '../../../../shared/pegolotti-restaurant-store'
+import { PegolottiStoreGallery, type PegolottiStoreGallerySource } from './PegolottiStoreGallery'
 import { restaurantUnitLabels } from './PegolottiStoreSelect'
 import {
   PegolottiStoreQuantity,
@@ -45,7 +46,8 @@ export function PegolottiStoreProducts({
   onSelect,
   onOpenNeed,
   quantity,
-  agentAction
+  agentAction,
+  gallery
 }: {
   products: readonly PegolottiStoreProduct[] | null
   error: boolean
@@ -65,9 +67,13 @@ export function PegolottiStoreProducts({
   onOpenNeed: OpenStoreNeed
   quantity: PegolottiStoreQuantityState
   agentAction?: ReactNode
+  /** Given where articles show as pictures by default; the person can still switch to the list. */
+  gallery?: PegolottiStoreGallerySource
 }) {
   const t = useTranslate()
   const count = products?.length ?? 0
+  const [view, setView] = useState<'list' | 'gallery'>('gallery')
+  const pictures = gallery && view === 'gallery' ? gallery : undefined
 
   return (
     <Card className="min-w-0 gap-0 overflow-hidden border-border py-0 shadow-xs">
@@ -106,6 +112,28 @@ export function PegolottiStoreProducts({
                       value0: pendingProposalCount.toLocaleString('fr-FR')
                     })}
               </Button>
+            )}
+            {gallery && (
+              <ToggleGroup
+                type="single"
+                size="sm"
+                variant="outline"
+                value={view}
+                onValueChange={(next) => (next === 'list' || next === 'gallery') && setView(next)}
+              >
+                <ToggleGroupItem
+                  value="list"
+                  aria-label={t('pegolotti.conversations.storeView.list', 'List')}
+                >
+                  <List aria-hidden="true" />
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="gallery"
+                  aria-label={t('pegolotti.conversations.storeView.gallery', 'Gallery')}
+                >
+                  <LayoutGrid aria-hidden="true" />
+                </ToggleGroupItem>
+              </ToggleGroup>
             )}
             {agentAction}
           </div>
@@ -151,7 +179,7 @@ export function PegolottiStoreProducts({
         </ToggleGroup>
       </CardHeader>
       <CardContent className="p-0">
-        {count > 0 && !error && (
+        {count > 0 && !error && !pictures && (
           <div className="flex justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">
             <span>{t('pegolotti.products.6415100495c7', 'Item')}</span>
             <span className="text-right">
@@ -180,6 +208,14 @@ export function PegolottiStoreProducts({
                       'Items will appear here after importing your orders or invoices.'
                     )}
           </p>
+        ) : pictures ? (
+          <PegolottiStoreGallery
+            products={products}
+            source={pictures}
+            onSelect={onSelect}
+            onOpenNeed={onOpenNeed}
+            quantity={quantity}
+          />
         ) : (
           <StoreProductRows
             key={JSON.stringify([appliedSearch, unit, onlyMissingReference, onlyPendingProposals])}

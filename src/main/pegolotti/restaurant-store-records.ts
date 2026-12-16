@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import {
   PEGOLOTTI_PROPOSAL_KINDS,
   storeOfferProvenance,
@@ -63,6 +64,25 @@ export function readStoreProducts(db: Database, query: string): PegolottiStorePr
       ...readProductRow(row),
       hasSupplierReference: row.hasSupplierReference === 1
     }))
+}
+
+/** Each article's main supplier reference, its exact one first, as the catalogue has it now. */
+export function readStoreMainOffers(db: Database): Record<string, PegolottiCatalogueProduct> {
+  const offers: Record<string, PegolottiCatalogueProduct> = {}
+  const rows = db
+    .prepare(`
+    SELECT offer.productId, coalesce(catalogue.document, offer.offerWhenLinked) AS document
+    FROM restaurantProductOffers AS offer
+    LEFT JOIN supplierCatalogueProducts AS catalogue
+      ON catalogue.supplierId = offer.supplierId AND catalogue.id = offer.supplierProductId
+    WHERE offer.endedAt IS NULL
+    ORDER BY offer.kind = 'exact' DESC, offer.linkedAt
+  `)
+    .all()
+  for (const row of rows) {
+    offers[String(row.productId)] ??= readPegolottiCatalogueProduct(row.document)
+  }
+  return offers
 }
 
 export function createStoreProduct(

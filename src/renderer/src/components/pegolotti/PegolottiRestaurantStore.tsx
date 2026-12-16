@@ -40,6 +40,7 @@ import {
   useStoreProductList
 } from './use-pegolotti-store-product-filters'
 import { useTranslate } from '@/i18n/use-translate'
+import { usePegolottiStoreGallerySource } from './PegolottiStoreGallery'
 
 type PegolottiApi = NonNullable<Window['api']['pegolotti']>
 type Api = Pick<
@@ -79,6 +80,7 @@ export function PegolottiRestaurantStore({
   const activeProfile = switchingProfile ? null : profileId
   const preparation = usePegolottiStorePreparation(api, activeProfile)
   const suppliers = usePegolottiSupplierDirectory(api)
+  const gallery = usePegolottiStoreGallerySource(suppliers)
   const [query, setQuery] = useState(initialQuery)
   const [unit, setUnit] = useState(initialUnit)
   const search = query.trim()
@@ -159,7 +161,7 @@ export function PegolottiRestaurantStore({
         </Button>
       </PegolottiPageHeader>
       <PegolottiPageContent className="grid min-w-0 items-start gap-4 @4xl/store:grid-cols-[minmax(0,1fr)_clamp(16rem,25cqw,21rem)]">
-        <div className="min-w-0 space-y-3">
+        <div className="flex min-w-0 flex-col gap-3">
           {activeProfile && (
             <PegolottiStoreMatchingProgress
               key={activeProfile}
@@ -176,31 +178,35 @@ export function PegolottiRestaurantStore({
                 : t('pegolotti.desktop.54f740dde0b4', 'This item belongs to another profile.')}
             </p>
           )}
-          <PegolottiStoreProducts
-            products={visibleProducts}
-            error={listError}
-            query={query}
-            appliedSearch={appliedSearch}
-            onQueryChange={setQuery}
-            unit={unit}
-            onUnitChange={setUnit}
-            {...filterControls}
-            activeId={activeProfile ? productId : null}
-            onSelect={openProduct}
-            onOpenNeed={need.openNeed}
-            quantity={preparation.quantity}
-            agentAction={
-              window.api?.pegolotti?.prepareProductsAssistant && (
-                <PegolottiAgentButton
-                  name="Agent Produits"
-                  role="products"
-                  prepare={window.api.pegolotti.prepareProductsAssistant}
-                  iconOnly
-                  onOpened={onOpenChat}
-                />
-              )
-            }
-          />
+          {/* The conversations interface leads with the articles, as a shop does. */}
+          <div className={gallery ? 'order-first min-w-0' : 'min-w-0'}>
+            <PegolottiStoreProducts
+              products={visibleProducts}
+              error={listError}
+              query={query}
+              appliedSearch={appliedSearch}
+              onQueryChange={setQuery}
+              unit={unit}
+              onUnitChange={setUnit}
+              {...filterControls}
+              activeId={activeProfile ? productId : null}
+              onSelect={openProduct}
+              onOpenNeed={need.openNeed}
+              quantity={preparation.quantity}
+              gallery={gallery}
+              agentAction={
+                window.api?.pegolotti?.prepareProductsAssistant && (
+                  <PegolottiAgentButton
+                    name="Agent Produits"
+                    role="products"
+                    prepare={window.api.pegolotti.prepareProductsAssistant}
+                    iconOnly
+                    onOpened={onOpenChat}
+                  />
+                )
+              }
+            />
+          </div>
           {activeProfile && (
             <PegolottiProductOrderCaseQueue
               key={activeProfile}
