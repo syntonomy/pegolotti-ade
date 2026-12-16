@@ -170,7 +170,10 @@ export function nativeChatPegolottiSupplierCards(
   const cards = new Map<string, Map<string, PegolottiSupplierChatResult>>()
   for (const [index, message] of messages.entries()) {
     for (const block of message.blocks) {
-      const result = block.type === 'tool-result' && !block.isError && block.pegolottiSupplierResult
+      const result =
+        block.type === 'text'
+          ? block.pegolottiEvent?.card
+          : block.type === 'tool-result' && !block.isError && block.pegolottiSupplierResult
       if (!result || result.kind === 'assistant-view') {
         continue
       }

@@ -9,6 +9,7 @@ import {
   sortSupplierInvoiceInbox
 } from '../pegolotti/supplier-invoice-inbox'
 import { mainProcessState as state } from './main-process-state'
+import { postPegolottiSupplierEvent } from './pegolotti-conversation-event'
 
 const RESCAN_DELAY_MS = 3_000
 const MAX_RETRY_DELAY_MS = 5 * 60_000
@@ -95,7 +96,15 @@ export function startPegolottiInvoiceInbox(
             throw error
           }
         ),
-      importInvoice: (id, invoice) => service.importManualInvoices(id, [invoice]),
+      importInvoice: async (id, invoice) => {
+        await service.importManualInvoices(id, [invoice])
+        void postPegolottiSupplierEvent(profileId, id, {
+          id: `invoice-inbox:${id}:${invoice.fileName}`,
+          text: `Facture reçue dans le dossier des factures : ${invoice.fileName}`
+        }).catch((error: unknown) => {
+          console.warn('[pegolotti] Facture reçue non annoncée dans la conversation.', error)
+        })
+      },
       failedReads
     })
       .then(({ pending, toSort, failed }) => {

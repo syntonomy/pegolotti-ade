@@ -256,6 +256,10 @@ export const storedBotStatusNotes = {
       step: z.object({ index: z.number(), total: z.number() }).optional()
     })
     .optional(),
+  // The card is judged by its own reader (readPegolottiSupplierChatResult) when the note is read.
+  pegolottiEvent: z
+    .object({ id: z.string(), at: z.number(), text: z.string(), card: z.unknown().optional() })
+    .optional(),
   // Saved by builds that had bot take-over; still read so those chats open, as their plain text.
   workspaceRemoved: z.object({ botId: z.string(), name: z.string() }).optional()
 }
