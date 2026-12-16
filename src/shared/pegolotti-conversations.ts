@@ -12,6 +12,8 @@ export type PegolottiConversation = {
   kind: PegolottiConversationKind
   title: string
   supplierId?: PegolottiLiveSupplierId
+  /** A watched article of the store: its row opens the search agent on that article's offers. */
+  productId?: string
   pinned: boolean
   live: BotChatTreeChat['live']
   lastActiveAt: number

@@ -37,6 +37,13 @@ const conversations = [
     lastActiveAt: new Date('2026-12-12T08:00:00').getTime(),
     preview: 'Catalogue lu.'
   }),
+  row('recherche', 'Huile d’olive vierge extra', {
+    kind: 'watch',
+    productId: 'huile',
+    lastActiveAt: 0,
+    unread: true,
+    preview: '4 offres, 2 non lues'
+  }),
   row('veille', 'Agent Veille', {
     kind: 'watch',
     lastActiveAt: new Date('2026-12-11T08:00:00').getTime()

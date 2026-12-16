@@ -21,6 +21,7 @@ export function PegolottiShellRail({
       <PegolottiConversationList
         activeBotId={navigation.mainAssistantConversation?.botId}
         onOpen={navigation.openConversation}
+        onOpenWatch={(productId) => void navigation.openDiscoveryWatch(productId)}
         onCreateAgent={createAgent}
         onOpenSettings={() => navigate('settings')}
       />
