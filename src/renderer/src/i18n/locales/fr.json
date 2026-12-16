@@ -24482,7 +24482,19 @@
       "watchAgent": "Recherche et veille de prix",
       "assistantAgent": "Assistant",
       "home": "Accueil",
-      "info": "Infos"
+      "info": "Infos",
+      "supplierHome": {
+        "cart": "Panier en cours",
+        "emptyCart": "Le panier de ce fournisseur est vide.",
+        "readingCart": "Lecture du panier…",
+        "openCart": "Voir le panier",
+        "total": "Total",
+        "references": "{{count}} références",
+        "orders": "Commandes récentes",
+        "orderCount": "{{count}} commandes",
+        "orderNumber": "N° {{reference}}",
+        "order": "Commande"
+      }
     },
     "browserExtension": {
       "requestHint": "Choisissez le navigateur fournisseur dans Connexions. L’extension Pegolotti permet d’utiliser une session déjà ouverte dans Chrome.",
