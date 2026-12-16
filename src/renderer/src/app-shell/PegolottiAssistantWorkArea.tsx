@@ -101,7 +101,9 @@ export function PegolottiAssistantWorkArea({
                   )}
                   onClick={() => navigation.openConversationTab(tab)}
                 >
-                  {pageTitles[page.route]}
+                  {tab.supplierFocus && page.route === 'suppliers'
+                    ? t('pegolotti.conversations.home', 'Home')
+                    : pageTitles[page.route]}
                 </button>
               ) : null
             })}

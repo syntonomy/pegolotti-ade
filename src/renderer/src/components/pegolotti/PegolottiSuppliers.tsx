@@ -146,6 +146,7 @@ export function PegolottiSuppliers({
   initialRequest,
   initialQuery = '',
   initialFilter = 'all',
+  single = false,
   renderDetails,
   renderRequestDetails,
   onOpenRequestConversation
@@ -156,6 +157,8 @@ export function PegolottiSuppliers({
   initialRequest?: string
   initialQuery?: string
   initialFilter?: PegolottiSupplierFilter
+  /** A supplier's conversation shows that supplier alone, without the list to pick from. */
+  single?: boolean
   renderDetails: (
     supplier: PegolottiSupplier,
     request?: PegolottiConnectorRequestOverview,
@@ -310,9 +313,13 @@ export function PegolottiSuppliers({
               setSelectedId(next.id)
             }
           }}
-          className="grid items-start gap-4 @3xl/pego:grid-cols-[13rem_minmax(0,1fr)] @5xl/pego:grid-cols-[17rem_minmax(0,1fr)]"
+          className={cn(
+            'grid items-start gap-4',
+            !single &&
+              '@3xl/pego:grid-cols-[13rem_minmax(0,1fr)] @5xl/pego:grid-cols-[17rem_minmax(0,1fr)]'
+          )}
         >
-          <Card className="min-w-0 gap-0 border-border p-3 shadow-xs">
+          <Card className={cn('min-w-0 gap-0 border-border p-3 shadow-xs', single && 'hidden')}>
             {filters}
             <p className="px-2 pt-4 pb-2 text-xs font-medium text-muted-foreground">
               {visible.length} {t('pegolotti.suppliers.8ae1d2e9dfc9', 'supplier')}

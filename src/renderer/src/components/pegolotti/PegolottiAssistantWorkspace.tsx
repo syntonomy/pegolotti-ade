@@ -30,6 +30,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { startBotConversation } from '../bots/bot-session-open'
 import { PegolottiAssistantActivity } from './PegolottiAssistantActivity'
 import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
+import { PegolottiConversationIdentity } from './conversations/PegolottiConversationIdentity'
+import { usePegolottiConversationsMode } from '@/app-shell/use-pegolotti-conversations-mode'
 import { PegolottiAiReport } from './PegolottiAiReport'
 import { PegolottiPanelLoading } from './PegolottiPanelLoading'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
@@ -64,6 +66,7 @@ function AssistantHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const offline = useBotHostOffline(bot.hostId)
+  const conversations = usePegolottiConversationsMode().conversations && !expertMode
   const hasTeamView = bot.pegolottiManagedRole === 'main-assistant'
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [section, setSection] = useState<ConversationSection>('current')
@@ -115,7 +118,12 @@ function AssistantHeader({
 
   return (
     <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-      <PegolottiPageHeader title={bot.name} icon={MessageCircle} compact>
+      <PegolottiPageHeader
+        title={bot.name}
+        icon={MessageCircle}
+        lead={conversations ? <PegolottiConversationIdentity bot={bot} /> : undefined}
+        compact
+      >
         <PegolottiAssistantActivity bot={bot} />
         <PegolottiAiReport />
         <Button
@@ -304,6 +312,7 @@ export function PegolottiAssistantWorkspace({
 }): React.JSX.Element {
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const conversationKey = JSON.stringify([profileId, bot?.hostId, bot?.id])
+  const conversations = usePegolottiConversationsMode().conversations && !expertMode
   return (
     <PegolottiPage
       className={cn(
@@ -323,7 +332,12 @@ export function PegolottiAssistantWorkspace({
           onClosePanel={onClosePanel}
         />
       )}
-      {bot && <PegolottiAiSharingPanel key={`ai-sharing:${conversationKey}`} />}
+      {bot && (
+        <PegolottiAiSharingPanel
+          key={`ai-sharing:${conversationKey}`}
+          quietWhenAllowed={conversations}
+        />
+      )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {children}
       </div>

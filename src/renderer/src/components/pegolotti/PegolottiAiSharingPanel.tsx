@@ -12,11 +12,14 @@ import type { PegolottiAssistantStatus } from './use-pegolotti-assistant-status'
 export function PegolottiAiSharingPanel({
   showReport = false,
   assistant: requestedAssistant,
-  reviewOnMount = false
+  reviewOnMount = false,
+  quietWhenAllowed = false
 }: {
   showReport?: boolean
   assistant?: PegolottiAssistantStatus
   reviewOnMount?: boolean
+  /** The conversations interface keeps the account strip for when it needs the owner. */
+  quietWhenAllowed?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const context = usePegolottiAssistantStatusContext()
@@ -66,6 +69,9 @@ export function PegolottiAiSharingPanel({
   const allowed = status?.allowed === true && !checking && !failed
   const canReview = status?.canAuthorize === true && !checking && !failed
   const needsAccount = localCodex && readiness?.account === 'not_signed_in'
+  if (quietWhenAllowed && allowed && !failed && !decisionFailed) {
+    return null
+  }
 
   function changeReview(open: boolean): void {
     setReview(
