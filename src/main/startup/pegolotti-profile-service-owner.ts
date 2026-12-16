@@ -8,6 +8,7 @@ import { releaseConnectorPortalsForProfile } from '../pegolotti/connector-portal
 import { followSupplierConnectorDeployments } from '../pegolotti/supplier-connector-deployments'
 import { openPegolottiSupplierConnectors } from '../pegolotti/supplier-connectors'
 import { bindNativeSupplierSchedules } from '../pegolotti/supplier-automation'
+import { announcePegolottiPriceChanges } from './pegolotti-price-change-event'
 import { mainProcessState as state } from './main-process-state'
 import { journalPegolottiToolFailures } from '../bots/pegolotti-tool-failure'
 import { publishPegolottiDiscoveryChange } from './pegolotti-discovery-change'
@@ -120,6 +121,7 @@ async function createProfileService(profileId: string, generation: number): Prom
     const publishSupplierChange = (id: PegolottiSupplierId) => {
       publishPegolottiSupplierChange(profileId, id)
       followReconnection(id)
+      announcePegolottiPriceChanges(profileId, id, readConnectorLease(profileId)?.service)
     }
     const service = new PegolottiService(
       directory,
