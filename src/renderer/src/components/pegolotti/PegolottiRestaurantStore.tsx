@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Package, Plus } from 'lucide-react'
 import type { PegolottiStoreFocus } from '@/app-shell/pegolotti-navigation-intent'
 import { Button } from '@/components/ui/button'
@@ -40,6 +40,7 @@ import {
   useStoreProductList
 } from './use-pegolotti-store-product-filters'
 import { useTranslate } from '@/i18n/use-translate'
+import { usePegolottiConversationsMode } from '@/app-shell/use-pegolotti-conversations-mode'
 
 type PegolottiApi = NonNullable<Window['api']['pegolotti']>
 type Api = Pick<
@@ -79,6 +80,15 @@ export function PegolottiRestaurantStore({
   const activeProfile = switchingProfile ? null : profileId
   const preparation = usePegolottiStorePreparation(api, activeProfile)
   const suppliers = usePegolottiSupplierDirectory(api)
+  const { conversations } = usePegolottiConversationsMode()
+  const readImage = window.api?.pegolotti?.catalogueProductImage
+  const gallery = useMemo(
+    () =>
+      conversations && readImage
+        ? { supplierNames: new Map(suppliers.map(({ id, name }) => [id, name])), readImage }
+        : undefined,
+    [conversations, readImage, suppliers]
+  )
   const [query, setQuery] = useState(initialQuery)
   const [unit, setUnit] = useState(initialUnit)
   const search = query.trim()
@@ -189,6 +199,7 @@ export function PegolottiRestaurantStore({
             onSelect={openProduct}
             onOpenNeed={need.openNeed}
             quantity={preparation.quantity}
+            gallery={gallery}
             agentAction={
               window.api?.pegolotti?.prepareProductsAssistant && (
                 <PegolottiAgentButton

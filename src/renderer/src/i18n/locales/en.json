@@ -32701,6 +32701,10 @@
         "earlier": "Earlier",
         "empty": "No activity yet."
       },
+      "store": {
+        "list": "List",
+        "gallery": "Gallery"
+      },
       "supplierHome": {
         "cart": "Current cart",
         "emptyCart": "This supplier’s cart is empty.",

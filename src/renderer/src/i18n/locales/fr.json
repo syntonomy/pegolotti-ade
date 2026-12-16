@@ -24493,6 +24493,10 @@
         "earlier": "Plus tôt",
         "empty": "Aucune activité pour l’instant."
       },
+      "store": {
+        "list": "Liste",
+        "gallery": "Galerie"
+      },
       "supplierHome": {
         "cart": "Panier en cours",
         "emptyCart": "Le panier de ce fournisseur est vide.",
