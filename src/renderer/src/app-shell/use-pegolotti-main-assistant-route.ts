@@ -164,6 +164,25 @@ export function usePegolottiMainAssistantRoute(
     },
     [showAssistantWorkArea]
   )
+  const openDiscoveryWatch = useCallback(
+    async (productId: string): Promise<void> => {
+      const api = window.api.pegolotti
+      const watchProfileId = useAppStore.getState().activeOrcaProfileId
+      if (!api || !watchProfileId) {
+        return
+      }
+      const discoveryBot = await api.supplierDiscovery.prepareAssistant()
+      showMainAssistantPage()
+      await openPegolottiAssistantChat(discoveryBot, undefined, { resumeConversation: true })
+      // The work area belongs to the chat in front, so it opens once that chat is.
+      showAssistantWorkArea({
+        surface: 'supplier-discovery',
+        extensionsOrigin: null,
+        discoveryFocus: { profileId: watchProfileId, productId }
+      })
+    },
+    [showAssistantWorkArea, showMainAssistantPage]
+  )
   const setAssistantWorldOpen = useCallback((worldOpen: boolean): void => {
     const scope = activeAssistantScope(useAppStore.getState())
     setWorkArea((current) =>
@@ -187,6 +206,7 @@ export function usePegolottiMainAssistantRoute(
         : undefined,
     conversationTabs,
     openConversationTab: showAssistantWorkArea,
+    openDiscoveryWatch,
     assistantWorkArea:
       mainAssistantPageOpen &&
       workArea &&
