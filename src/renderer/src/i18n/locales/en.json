@@ -32689,7 +32689,8 @@
       "mainAgent": "Your restaurant’s assistant",
       "watchAgent": "Search and price watch",
       "assistantAgent": "Assistant",
-      "home": "Home"
+      "home": "Home",
+      "info": "Info"
     }
   },
   "skills": {

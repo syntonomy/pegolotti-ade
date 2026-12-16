@@ -82,7 +82,9 @@ export function PegolottiSupplierRecordsPage({
       }
       expertMode={expertMode}
       supplierProfile={
-        view === 'suppliers' && Boolean(navigation.conversationTabs && initialSupplier)
+        view === 'suppliers' && navigation.conversationTabs && initialSupplier
+          ? (suppliersFocus?.profileTab ?? 'overview')
+          : undefined
       }
       onOpenChat={openBusinessAssistant}
       onOpenSupplierAgent={openSupplierAgent}

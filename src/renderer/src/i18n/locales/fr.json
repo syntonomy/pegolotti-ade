@@ -24481,7 +24481,8 @@
       "mainAgent": "Assistant de votre restaurant",
       "watchAgent": "Recherche et veille de prix",
       "assistantAgent": "Assistant",
-      "home": "Accueil"
+      "home": "Accueil",
+      "info": "Infos"
     },
     "browserExtension": {
       "requestHint": "Choisissez le navigateur fournisseur dans Connexions. L’extension Pegolotti permet d’utiliser une session déjà ouverte dans Chrome.",

@@ -56,7 +56,7 @@ export function PegolottiHome({
   initialPriceFocus,
   initialConnectorRequest,
   expertMode,
-  supplierProfile = false,
+  supplierProfile,
   onOpenChat,
   onOpenSupplierAgent
 }: {
@@ -76,7 +76,7 @@ export function PegolottiHome({
   initialConnectorRequest?: PegolottiConnectorRequestCard
   expertMode: boolean
   /** Shown beside a supplier's conversation: that supplier's record, without the page around it. */
-  supplierProfile?: boolean
+  supplierProfile?: 'overview' | 'conditions' | 'settings'
   onOpenChat: () => void
   onOpenSupplierAgent: (id: PegolottiSupplierId, name: string) => Promise<void>
 }): React.JSX.Element {
@@ -197,47 +197,57 @@ export function PegolottiHome({
   ): React.JSX.Element {
     const { id } = supplier
     return (
-      <PegolottiSupplierCard
+      <div
         key={id}
-        supplier={supplier}
-        reviewPending={Boolean(
-          request &&
-          (['pending', 'ready', 'dispatched'].includes(request.state) ||
-            request.activationPending ||
-            (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)))
-        )}
-        openConditions={initialConditions === id}
-        openImports={initialImports === id}
-        focusConnection={initialConnection === id}
-        connectorLifecycle={
-          <PegolottiConnectorLifecycle
-            api={api}
-            supplier={supplier}
-            expertMode={expertMode}
-            onArchived={refresh}
-          />
-        }
-        records={
-          records?.view === 'suppliers'
-            ? records.overview.find(({ supplierId }) => supplierId === id)
+        // The conversation's own tabs choose the part shown, so the record's tab row goes.
+        className={
+          supplierProfile
+            ? '[&>[data-slot=card]>[data-slot=tabs]>[data-slot=tabs-list]]:hidden'
             : undefined
         }
-        invoiceRevision={recordsState?.revision}
-        pending={pending[id]}
-        invoiceImport={invoiceImportControl(supplier)}
-        onConnect={() => void runSupplierAction(id, 'connect', () => api.connect(id))}
-        onCheckConnection={() =>
-          void runSupplierAction(id, 'checkConnection', () => api.checkConnection(id))
-        }
-        onSync={() => void runSupplierAction(id, 'sync', () => api.sync(id))}
-        onOpenChat={onOpenChat}
-        onOpenConnectorConversation={onOpenConnectorConversation}
-        onOpenAgent={
-          expertMode
-            ? () => runSupplierAction(id, 'agent', () => onOpenSupplierAgent(id, supplier.name))
-            : undefined
-        }
-      />
+      >
+        <PegolottiSupplierCard
+          profileTab={supplierProfile}
+          supplier={supplier}
+          reviewPending={Boolean(
+            request &&
+            (['pending', 'ready', 'dispatched'].includes(request.state) ||
+              request.activationPending ||
+              (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)))
+          )}
+          openConditions={initialConditions === id}
+          openImports={initialImports === id}
+          focusConnection={initialConnection === id}
+          connectorLifecycle={
+            <PegolottiConnectorLifecycle
+              api={api}
+              supplier={supplier}
+              expertMode={expertMode}
+              onArchived={refresh}
+            />
+          }
+          records={
+            records?.view === 'suppliers'
+              ? records.overview.find(({ supplierId }) => supplierId === id)
+              : undefined
+          }
+          invoiceRevision={recordsState?.revision}
+          pending={pending[id]}
+          invoiceImport={invoiceImportControl(supplier)}
+          onConnect={() => void runSupplierAction(id, 'connect', () => api.connect(id))}
+          onCheckConnection={() =>
+            void runSupplierAction(id, 'checkConnection', () => api.checkConnection(id))
+          }
+          onSync={() => void runSupplierAction(id, 'sync', () => api.sync(id))}
+          onOpenChat={onOpenChat}
+          onOpenConnectorConversation={onOpenConnectorConversation}
+          onOpenAgent={
+            expertMode
+              ? () => runSupplierAction(id, 'agent', () => onOpenSupplierAgent(id, supplier.name))
+              : undefined
+          }
+        />
+      </div>
     )
   }
 
@@ -319,7 +329,7 @@ export function PegolottiHome({
             }
             initialQuery={createdRequest ? '' : initialSupplierQuery}
             initialFilter={createdRequest ? 'all' : initialSupplierFilter}
-            single={supplierProfile}
+            single={Boolean(supplierProfile)}
             renderDetails={renderSupplierDetails}
           />
         )}

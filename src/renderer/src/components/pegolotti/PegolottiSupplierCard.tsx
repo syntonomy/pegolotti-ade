@@ -40,6 +40,7 @@ export type SupplierAction = 'sync' | 'agent' | 'connect' | 'checkConnection' | 
 export function PegolottiSupplierCard({
   supplier,
   reviewPending,
+  profileTab,
   openConditions,
   openImports,
   focusConnection,
@@ -57,6 +58,8 @@ export function PegolottiSupplierCard({
 }: {
   supplier: PegolottiSupplier
   reviewPending?: boolean
+  /** Set by a supplier conversation, whose own tabs choose the part shown. */
+  profileTab?: string
   openConditions?: boolean
   openImports?: boolean
   focusConnection?: boolean
@@ -132,7 +135,8 @@ export function PegolottiSupplierCard({
       available: active && Boolean(connector || expertMode || connection)
     }
   ].filter(({ available }) => available)
-  const selected = tabs.some(({ value }) => value === tab) ? tab : 'overview'
+  const wanted = profileTab ?? tab
+  const selected = tabs.some(({ value }) => value === wanted) ? wanted : 'overview'
   const panelClass = 'min-w-0 space-y-4 p-4 @md/pego:p-5'
 
   return (

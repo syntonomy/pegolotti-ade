@@ -12,6 +12,7 @@ import {
   getPegolottiBusinessPage,
   PEGOLOTTI_BUSINESS_PAGES
 } from '../../../shared/pegolotti-business-modules'
+import type { PegolottiVisibleRoute } from './pegolotti-navigation-intent'
 import type { PegolottiNavigation, PegolottiSurfaceProps } from './pegolotti-surface-props'
 import { PegolottiWorkspaceViews } from './PegolottiWorkspaceViews'
 import { allowsPegolottiCommercialRoute } from './use-pegolotti-commercial-modules'
@@ -20,6 +21,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 
 const keepConversation = () => {}
+
+/** Which part of a supplier's record a profile tab shows; undefined for a whole page. */
+function profilePart(route: PegolottiVisibleRoute | undefined): string | undefined {
+  const focus = route?.supplierFocus
+  return focus?.destination === 'suppliers' && focus.supplierId
+    ? (focus.profileTab ?? 'overview')
+    : undefined
+}
 
 export function PegolottiAssistantWorkArea({
   api,
@@ -86,10 +95,11 @@ export function PegolottiAssistantWorkArea({
           <div role="tablist" className="flex min-w-0 items-center gap-4 overflow-x-auto">
             {navigation.conversationTabs.map((tab) => {
               const page = getPegolottiBusinessPage(tab.surface)
-              const selected = area?.surface === tab.surface
+              const part = profilePart(tab)
+              const selected = area?.surface === tab.surface && profilePart(area) === part
               return page ? (
                 <button
-                  key={page.route}
+                  key={`${page.route}:${part ?? ''}`}
                   type="button"
                   role="tab"
                   aria-selected={selected}
@@ -101,9 +111,13 @@ export function PegolottiAssistantWorkArea({
                   )}
                   onClick={() => navigation.openConversationTab(tab)}
                 >
-                  {tab.supplierFocus && page.route === 'suppliers'
+                  {part === 'overview'
                     ? t('pegolotti.conversations.home', 'Home')
-                    : pageTitles[page.route]}
+                    : part === 'conditions'
+                      ? t('pegolotti.suppliers.d522dc65b47f', 'Terms')
+                      : part === 'settings'
+                        ? t('pegolotti.conversations.info', 'Info')
+                        : pageTitles[page.route]}
                 </button>
               ) : null
             })}

@@ -107,6 +107,8 @@ export type PegolottiNavigationRequest = { filters?: PegolottiAssistantViewFilte
       destination: 'suppliers'
       supplierId?: PegolottiLiveSupplierId
       connectorRequest?: PegolottiConnectorRequestCard
+      /** A supplier conversation's profile shows one part of the record at a time. */
+      profileTab?: 'overview' | 'conditions' | 'settings'
       conditionsFocus?: { profileId: string }
       connectionFocus?: { profileId: string }
       importsFocus?: { profileId: string }
