@@ -88,9 +88,11 @@ function ConversationRow({
             <span className="min-w-0 flex-1 truncate text-sm font-medium">
               {conversation.title}
             </span>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {lastActiveLabel(conversation.lastActiveAt, locale)}
-            </span>
+            {conversation.lastActiveAt > 0 && (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {lastActiveLabel(conversation.lastActiveAt, locale)}
+              </span>
+            )}
           </span>
           <span className="flex items-center gap-2">
             <span
