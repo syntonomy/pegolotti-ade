@@ -7,7 +7,7 @@ import { ipcMain } from 'electron'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { BotNameSchema } from '../../shared/bot-types'
-import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { getPegolottiBusinessPage } from '../../shared/pegolotti-business-modules'
 import { savePegolottiProductReview } from '../bots/pegolotti-product-review-publication'
@@ -59,7 +59,7 @@ import {
   prepareRecipesAssistant,
   prepareSuppliersAssistant
 } from './pegolotti-assistant-provisioning'
-import { prepareSupplierAgent } from './pegolotti-supplier-agent-provisioning'
+import { registerPegolottiSupplierAgentIpc } from './pegolotti-supplier-agent-provisioning'
 
 const assistantRequest = z.object({
   name: BotNameSchema,
@@ -71,6 +71,7 @@ export function registerPegolottiAgentTools(): void {
   registerPegolottiPurchasingAccessIpc()
   registerPegolottiChatDraftIpc()
   registerPegolottiPriceAssistantIpc()
+  registerPegolottiSupplierAgentIpc()
   registerPegolottiPortalPreviewIpc((botId, supplierId) => {
     const bot =
       state.runtime?.bots.enabled() && state.runtime.bots.list().find((entry) => entry.id === botId)
@@ -101,17 +102,6 @@ export function registerPegolottiAgentTools(): void {
       return prepare(profileId)
     })
   }
-  ipcMain.handle('pegolotti:prepareSupplierAgent', (event, supplierId: unknown) => {
-    assertMainWindow(event)
-    const profileId = state.activeOrcaProfile?.profile.id
-    if (!profileId) {
-      throw new Error('Le profil Pegolotti est en cours de démarrage.')
-    }
-    if (!isPegolottiLiveSupplierId(supplierId)) {
-      throw new Error('Ce fournisseur est indisponible dans le profil actif.')
-    }
-    return prepareSupplierAgent(profileId, supplierId)
-  })
   ipcMain.handle('pegolotti:createAssistant', (event, input: unknown) => {
     assertMainWindow(event)
     const args = assistantRequest.safeParse(input)

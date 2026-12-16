@@ -1,8 +1,9 @@
+import { ipcMain } from 'electron'
 import type { Bot } from '../../shared/bot-types'
 import { pegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { findPegolottiSupplierAgent } from '../../shared/bots/pegolotti-supplier-access'
 import { freeBotName } from '../../shared/bots/bot-template-view'
-import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { pegolottiAssistantSeed } from '../bots/pegolotti-managed-soul'
 import { mainProcessState as state } from './main-process-state'
 import { prepareAssistantOnce } from './pegolotti-assistant-preparation'
@@ -11,6 +12,7 @@ import {
   requireActiveProfileId,
   requireAssistantRuntime
 } from './pegolotti-assistant-provisioning'
+import { requirePegolottiMainWindow as assertMainWindow } from './pegolotti-main-window'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const supplierAgentInstructions = (supplierName: string): string =>
@@ -55,5 +57,31 @@ export async function prepareSupplierAgent(
       throw new Error('Le profil Pegolotti a changé.')
     }
     return bot
+  })
+}
+
+/** One agent per connected supplier, for the conversation list; off until the owner opts in. */
+export async function syncSupplierAgents(profileId: string): Promise<Bot[]> {
+  if (state.store?.getSettings().pegolottiConversations !== true) {
+    return []
+  }
+  const agents: Bot[] = []
+  for (const supplierId of getPegolottiServiceForProfile(profileId).liveSupplierIds()) {
+    agents.push(await prepareSupplierAgent(profileId, supplierId))
+  }
+  return agents
+}
+
+export function registerPegolottiSupplierAgentIpc(): void {
+  ipcMain.handle('pegolotti:prepareSupplierAgent', (event, supplierId: unknown) => {
+    assertMainWindow(event)
+    if (!isPegolottiLiveSupplierId(supplierId)) {
+      throw new Error('Ce fournisseur est indisponible dans le profil actif.')
+    }
+    return prepareSupplierAgent(requireActiveProfileId(), supplierId)
+  })
+  ipcMain.handle('pegolotti:syncSupplierAgents', (event) => {
+    assertMainWindow(event)
+    return syncSupplierAgents(requireActiveProfileId())
   })
 }

@@ -256,6 +256,7 @@ export const pegolottiApi: PegolottiApi = {
   preparePriceWatchAssistant: () => ipcRenderer.invoke('pegolotti:preparePriceWatchAssistant'),
   prepareSupplierAgent: (supplierId) =>
     ipcRenderer.invoke('pegolotti:prepareSupplierAgent', supplierId),
+  syncSupplierAgents: () => ipcRenderer.invoke('pegolotti:syncSupplierAgents'),
   createAssistant: (args) => ipcRenderer.invoke('pegolotti:createAssistant', args),
   prepareVariationAssistant: (args) =>
     ipcRenderer.invoke('pegolotti:prepareVariationAssistant', args),
