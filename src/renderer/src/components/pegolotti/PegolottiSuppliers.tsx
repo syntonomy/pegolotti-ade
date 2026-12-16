@@ -301,6 +301,26 @@ export function PegolottiSuppliers({
       </Select>
     </div>
   )
+  const details = (entry: NonNullable<typeof selected>): React.JSX.Element => (
+    <div className="space-y-4">
+      {entry.request &&
+        renderRequestDetails?.(entry.request, () => {
+          setQuery('')
+          setFilter('all')
+          setSelectedId(entry.id)
+        })}
+      {entry.kind === 'supplier' &&
+        !(entry.request?.activationPending && entry.supplier.connectorArchived) &&
+        renderDetails(entry.supplier, entry.request, entry.onOpenConnectorConversation)}
+    </div>
+  )
+  if (single && selected) {
+    return (
+      <section aria-label={t('pegolotti.suppliers.a0da4b1d535a', 'Supplier accounts')}>
+        {details(selected)}
+      </section>
+    )
+  }
   return (
     <section aria-label={t('pegolotti.suppliers.a0da4b1d535a', 'Supplier accounts')}>
       {selected ? (
@@ -313,13 +333,9 @@ export function PegolottiSuppliers({
               setSelectedId(next.id)
             }
           }}
-          className={cn(
-            'grid items-start gap-4',
-            !single &&
-              '@3xl/pego:grid-cols-[13rem_minmax(0,1fr)] @5xl/pego:grid-cols-[17rem_minmax(0,1fr)]'
-          )}
+          className="grid items-start gap-4 @3xl/pego:grid-cols-[13rem_minmax(0,1fr)] @5xl/pego:grid-cols-[17rem_minmax(0,1fr)]"
         >
-          <Card className={cn('min-w-0 gap-0 border-border p-3 shadow-xs', single && 'hidden')}>
+          <Card className="min-w-0 gap-0 border-border p-3 shadow-xs">
             {filters}
             <p className="px-2 pt-4 pb-2 text-xs font-medium text-muted-foreground">
               {visible.length} {t('pegolotti.suppliers.8ae1d2e9dfc9', 'supplier')}
@@ -361,19 +377,7 @@ export function PegolottiSuppliers({
           </Card>
           {visible.map((entry) => (
             <TabsContent key={entry.id} value={entry.id} className="min-w-0">
-              {entry.id === selected.id && (
-                <div className="space-y-4">
-                  {entry.request &&
-                    renderRequestDetails?.(entry.request, () => {
-                      setQuery('')
-                      setFilter('all')
-                      setSelectedId(entry.id)
-                    })}
-                  {entry.kind === 'supplier' &&
-                    !(entry.request?.activationPending && entry.supplier.connectorArchived) &&
-                    renderDetails(entry.supplier, entry.request, entry.onOpenConnectorConversation)}
-                </div>
-              )}
+              {entry.id === selected.id && details(entry)}
             </TabsContent>
           ))}
         </Tabs>
