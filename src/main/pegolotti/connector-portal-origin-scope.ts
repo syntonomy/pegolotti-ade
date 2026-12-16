@@ -148,6 +148,11 @@ export function createConnectorOriginScope(primary: string) {
 
 export type ConnectorOriginScope = ReturnType<typeof createConnectorOriginScope>
 
+/** The page a link opens, without query or fragment; mailto:, tel: and other non-web links have none. */
+export function connectorLinkPage(link: URL | null): URL | null {
+  return link?.protocol === 'https:' && !link.hash ? new URL(link.origin + link.pathname) : null
+}
+
 export function describeConnectorSiblingSites(document: Root, location: URL) {
   const page = new URL(location.origin + location.pathname)
   const sites = new Map<string, SupplierCommercialCandidate>()
@@ -162,7 +167,7 @@ export function describeConnectorSiblingSites(document: Root, location: URL) {
     if (identity) {
       identityOrigins.add(identity)
     }
-    const target = link && !link.hash && new URL(link.pathname, link.origin)
+    const target = connectorLinkPage(link)
     if (
       !target ||
       node.tagName !== 'a' ||
@@ -245,9 +250,9 @@ export function connectorScopedEvidence<
   }
 >(scope: ConnectorOriginScope, origin: string, evidence: T) {
   const absolute = (path: string) => (origin === scope.primary ? path : origin + path)
-  const page = new URL(evidence.path, origin)
+  const page = URL.parse(origin + evidence.path)
   const linkedSites = [...scope.siblings.values()]
-    .filter(({ sourceUrl }) => sourceUrl === page.origin + page.pathname)
+    .filter(({ sourceUrl }) => page && sourceUrl === page.origin + page.pathname)
     .map(({ siteRef, url, label }) => ({
       siteRef,
       url,

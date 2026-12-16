@@ -86,16 +86,21 @@ export async function invokeConnectorObservationAction(
   if (connexion) {
     const result = await openPreparedConnectorPortal(profileId, taskId, signal, isCurrent)
     const waiting =
-      result.state === 'awaiting-login' &&
-      ('linkedOrigin' in result
+      'ownerClosed' in result
         ? {
             instruction:
-              'Le propriétaire termine la connexion de la boutique liée dans la fenêtre ouverte par ADE. Rappelle connexion:true pour suivre son état, puis relance la lecture de cette boutique.'
+              'Le propriétaire a fermé la fenêtre de connexion sans connexion vérifiée. Ne rappelle pas connexion:true : termine avec worker_done outcome=failed, blockedCode="portal-user-action-required". ADE reprend seul quand le propriétaire rouvre le portail et se connecte.'
           }
-        : {
-            instruction:
-              'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE détecte cette connexion et te relance seul : ne fais pas demander au propriétaire de la confirmer.'
-          })
+        : result.state === 'awaiting-login' &&
+          ('linkedOrigin' in result
+            ? {
+                instruction:
+                  'Le propriétaire termine la connexion de la boutique liée dans la fenêtre ouverte par ADE. Rappelle connexion:true pour suivre son état, puis relance la lecture de cette boutique.'
+              }
+            : {
+                instruction:
+                  'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE détecte cette connexion et te relance seul : ne fais pas demander au propriétaire de la confirmer.'
+              })
     return isCurrent()
       ? { success: true, text: JSON.stringify({ ...result, ...waiting }) }
       : unavailable

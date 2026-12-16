@@ -77,7 +77,10 @@ export function validateConnectorLinkedOrigins(
 ): void {
   const issue = (path: (string | number)[], message: string) =>
     context.addIssue({ code: 'custom', path, message })
-  const site = (value: string) => getDomain(new URL(value).hostname, { allowPrivateDomains: true })
+  const site = (value: string) => {
+    const host = URL.parse(value)?.hostname
+    return host === undefined ? null : getDomain(host, { allowPrivateDomains: true })
+  }
   const primary = site(manifest.origin)
   const linked = manifest.linkedOrigins ?? []
   linked.forEach((value, index) => {
@@ -94,7 +97,7 @@ export function validateConnectorLinkedOrigins(
       )
     }
   })
-  const entryOrigins = (manifest.linkedEntries ?? []).map((entry) => new URL(entry).origin)
+  const entryOrigins = (manifest.linkedEntries ?? []).map((entry) => URL.parse(entry)?.origin ?? '')
   entryOrigins.forEach((value, index) => {
     if (!linked.includes(value) || entryOrigins.indexOf(value) !== index) {
       issue(

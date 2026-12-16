@@ -57,7 +57,8 @@ export async function checkpointConnectorPortalObservation(
   const source =
     !action?.script &&
     (typeof result.path === 'string'
-      ? new URL(result.path, scope.request.origin).href
+      ? URL.parse(result.path.startsWith('/') ? scope.request.origin + result.path : result.path)
+          ?.href
       : action?.pageRendue && typeof result.url === 'string'
         ? result.url
         : undefined)

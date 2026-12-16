@@ -22,7 +22,8 @@ export function supplierPortalPartition(profileId: string, partition: string): s
   return `persist:pegolotti-${partition}-${profileKey}`
 }
 
-export type SupplierLinkedHandoffOutcome = 'authenticated' | 'interaction' | 'cancelled'
+// `closed`: the owner closed the visible window.
+export type SupplierLinkedHandoffOutcome = 'authenticated' | 'interaction' | 'cancelled' | 'closed'
 export type SupplierLinkedHandoffResult = {
   outcome: SupplierLinkedHandoffOutcome
   // Same-site sign-in hosts this relay reached, never admissible as linked shops.
@@ -176,7 +177,7 @@ export function runSupplierLinkedHandoff(handoff: {
       return
     }
     handoff.signal.addEventListener('abort', cancel, { once: true })
-    window.once('closed', () => finish(handoff.visible ? 'cancelled' : 'interaction'))
+    window.once('closed', () => finish(handoff.visible ? 'closed' : 'interaction'))
     contents.on('did-stop-loading', loaded)
     contents.on('did-navigate-in-page', loaded)
     if (handoff.visible) {

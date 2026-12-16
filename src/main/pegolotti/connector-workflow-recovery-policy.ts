@@ -15,6 +15,15 @@ export type ConnectorRecoveryEvidence = {
   workerBlock?: string
   /** The running app's commit, when the build carries one. */
   build?: string
+  /** ADE's own portal session is verified for this task. */
+  portalSignedIn?: boolean
+}
+
+/** The worker stopped on the owner's sign-in: only that sign-in, never another attempt, resumes it. */
+function connectorRecoveryAwaitsSignIn(
+  evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock' | 'portalSignedIn'>
+): boolean {
+  return evidence.workerBlock === 'portal-user-action-required' && !evidence.portalSignedIn
 }
 
 export function connectorRecoveryFailure(
@@ -115,6 +124,9 @@ export function connectorRecoveryWaitCode(
   record: ConnectorWorkflowRecord,
   evidence: ConnectorRecoveryEvidence & { waitReason?: 'coordinator' }
 ): string {
+  if (connectorRecoveryAwaitsSignIn(evidence)) {
+    return 'portal-user-action-required'
+  }
   const failure = connectorRecoveryFailure(record)
   const human = [...record.steps, ...record.roles.flatMap((role) => role.steps)].find(
     (step) => step.state === 'waiting-user'
@@ -142,6 +154,7 @@ export function connectorRecoveryDecision(
   if (
     evidence.state === 'unknown' ||
     evidence.state === 'waiting-user' ||
+    connectorRecoveryAwaitsSignIn(evidence) ||
     record.steps.some((step) => step.state === 'waiting-user') ||
     connectorRecoveryNeedsUser(failure.code)
   ) {

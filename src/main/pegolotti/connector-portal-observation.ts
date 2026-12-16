@@ -213,7 +213,9 @@ async function readObservedHtml(session: SupplierPortalSession, origin: string, 
     !reply.ok ||
     !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(reply.headers.get('content-type') ?? '')
   ) {
-    throw new Error('La page du portail ne fournit pas un document HTML lisible.')
+    throw new Error(
+      `La page du portail ne fournit pas un document HTML lisible (HTTP ${reply.status}).`
+    )
   }
   const bytes = await reply.arrayBuffer()
   if (bytes.byteLength > maxEvidenceBytes) {

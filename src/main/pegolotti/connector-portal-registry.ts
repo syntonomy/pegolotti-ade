@@ -52,6 +52,8 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   // Portal-host session cookies present when the latest sign-in form showed, to tell which ones the sign-in set.
   cookiesBeforeSignIn?: Promise<ReadonlySet<string> | undefined>
   recheckOnClose?: boolean
+  // The owner closed the sign-in window unproven: only the owner opens it again.
+  ownerClosed?: boolean
   homeChallenge?: Promise<Awaited<ReturnType<typeof observeConnectorPortalPage>> | undefined>
   discovery?: ReturnType<typeof createConnectorPortalDiscovery>
   resumed?: boolean
@@ -63,6 +65,8 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   commercial?: SupplierCommercialResolution
   // Linked shop whose identity provider asked the owner to interact; connexion:true shows it.
   linkedInteraction?: string
+  // Linked shop whose window the owner closed: only the owner shows it again.
+  linkedClosed?: string
 }
 
 export const portals = new Map<string, ConnectorPortalEntry>()
@@ -104,8 +108,10 @@ export function closeConnectorPortal(profileId: string, taskId: string): void {
   }
 }
 
+/** `owner` marks the owner's own action, the only one that lifts a window the owner closed. */
 export function prepareConnectorPortal(
-  input: ConnectorPortalRequest
+  input: ConnectorPortalRequest,
+  owner = false
 ): ConnectorPortalEntry | undefined {
   if (!input.isCurrent()) {
     return
@@ -114,8 +120,13 @@ export function prepareConnectorPortal(
   let entry = portals.get(key)
   if (entry && entry.input.origin === input.origin && entry.input.portal === input.portal) {
     entry.input = input
+    if (owner) {
+      entry.ownerClosed = false
+      entry.linkedClosed = undefined
+    }
     return entry
   }
+  const ownerClosed = !owner && entry?.ownerClosed === true && !hasVerifiedSession(entry)
   if (entry) {
     release(entry)
   }
@@ -128,7 +139,8 @@ export function prepareConnectorPortal(
     input,
     ...createConnectorObservationSession(input),
     state: 'ready',
-    sawChallenge: false
+    sawChallenge: false,
+    ...(ownerClosed && { ownerClosed })
   }
   created.linked.bind({
     verified: () => hasVerifiedSession(created),

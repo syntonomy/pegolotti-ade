@@ -4,7 +4,9 @@ import {
   ConnectorPortalAgentActionError,
   observeConnectorPortalPage
 } from './connector-portal-observation'
+import { describeConnectorSiblingSites } from './connector-portal-origin-scope'
 import { prepareConnectorPortal, release } from './connector-portal-registry'
+import { parseHtml } from './supplier-html'
 import { SupplierPortalSession, type SupplierPortalPolicy } from './supplier-portal-session'
 
 vi.mock('electron', () => ({}))
@@ -82,4 +84,14 @@ it('refuses unobserved hosts, linked identity services, other sites and unverifi
     admitConnectorLinkedOrigin(pending, { address: 'https://shop.example.fr/shop' })
   ).toThrow(ConnectorPortalAgentActionError)
   expect(policy!.readUrl('https://shop.example.fr/shop')).toBeNull()
+})
+
+it('describes a linked shop beside mail, phone and doubled-slash links', () => {
+  const page = parseHtml(`<a href="mailto:contact@example.fr">Écrire</a>
+    <a href="tel:+33100000000">Appeler</a><a href="https://www.example.fr//">Accueil</a>
+    <a href="https://shop.example.fr/shop?ref=1">Boutique</a>`)
+  const { sites } = describeConnectorSiblingSites(page, new URL(`${origin}/compte`))
+  expect(sites.map(({ url, label }) => [url, label])).toEqual([
+    ['https://shop.example.fr/shop', 'Boutique']
+  ])
 })

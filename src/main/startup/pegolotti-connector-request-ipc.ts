@@ -17,7 +17,7 @@ import { resumePegolottiConnectorAfterLogin } from '../pegolotti/connector-onboa
 import {
   openConnectorPortal,
   prepareConnectorPortal,
-  readConnectorPortalStatus
+  readConnectorPortalOwnerStatus
 } from '../pegolotti/connector-portal-onboarding'
 import { PegolottiCandidateValidation } from '../pegolotti/maintenance-candidate-validation'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
@@ -48,7 +48,8 @@ export async function openPegolottiConnectorPortal(
   profileId: string,
   getLogs: () => PegolottiLogStore,
   taskId: string,
-  prepareOnly = false,
+  // Only the owner's own preparation lifts a sign-in window the owner closed.
+  prepareOnly: false | 'owner' | 'worker' = false,
   isOriginCurrent: () => boolean = () => true
 ): Promise<void> {
   if (!isOriginCurrent()) {
@@ -128,7 +129,7 @@ export async function openPegolottiConnectorPortal(
     }
   }
   if (prepareOnly) {
-    prepareConnectorPortal(input)
+    prepareConnectorPortal(input, prepareOnly === 'owner')
   } else {
     await openConnectorPortal(input)
   }
@@ -216,7 +217,7 @@ export async function requestPegolottiConnectorInProfile(
     'task' in result &&
     ['ready', 'dispatched', 'blocked', 'failed', 'completed'].includes(result.task.status)
   ) {
-    await openPegolottiConnectorPortal(runtime, profileId, getLogs, result.task.taskId, true)
+    await openPegolottiConnectorPortal(runtime, profileId, getLogs, result.task.taskId, 'owner')
     result = await startConnectorTask(
       runtime,
       coordinator,
@@ -278,7 +279,7 @@ export function registerPegolottiConnectorRequestIpc(
       const request = await connectorPortalRequest(requireRuntime(), profileId, getLogs, taskId)
       requireMainWindow(event)
       if (request?.isLive()) {
-        return readConnectorPortalStatus(profileId, taskId)
+        return readConnectorPortalOwnerStatus(profileId, taskId)
       }
     }
     return undefined

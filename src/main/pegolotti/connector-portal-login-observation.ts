@@ -120,6 +120,7 @@ export function createConnectorPortalLoginObserver(
     if (!current(entry) || hasVerifiedSession(entry) || entry.state === 'failed') {
       return
     }
+    entry.ownerClosed = true
     const signedInSigns = entry.sawChallenge || entry.signOutMarkup !== undefined
     if (entry.checking) {
       // A check bound to the closed window's document gives up; it checks the session once more instead.
@@ -185,6 +186,8 @@ export function createConnectorPortalLoginObserver(
     failed: (page) => {
       if (current(entry) && entry.login === page && !hasVerifiedSession(entry)) {
         entry.state = 'failed'
+        // A closed browser tab ends here first, before closed() sees the failed state.
+        entry.ownerClosed = !entry.session.access.lifetime.aborted
       }
     }
   }

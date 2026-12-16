@@ -243,13 +243,14 @@ export async function observeConnectorRenderedPortal(
       continue
     }
     const sibling = URL.parse(link.url)
-    const target = sibling && new URL(sibling.pathname, sibling.origin)
+    const target =
+      sibling?.protocol === 'https:' ? new URL(sibling.origin + sibling.pathname) : null
     const identity = sibling && connectorIdentityEndpointOrigin(sibling, entry.origin)
     if (identity) {
       rememberConnectorIdentityOrigins(entry, [identity])
     }
     if (page && target) {
-      const source = new URL(page.pathname, page.origin)
+      const source = new URL(page.origin + page.pathname)
       entry.linked.observe(supplierCommercialCandidate(source, target, 'link', link.label))
     }
   }

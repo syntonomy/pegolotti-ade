@@ -2,7 +2,14 @@ import type { Element, Root, RootContent } from 'hast'
 import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
 
 export function parseHtml(html: string): Root {
-  return fromHtmlIsomorphic(html)
+  try {
+    return fromHtmlIsomorphic(html)
+  } catch (error) {
+    // The parser recurses per nesting level: a page nested past the stack is unreadable, not a crash.
+    throw error instanceof RangeError
+      ? new Error('Le document HTML est trop imbriqué pour être lu.')
+      : error
+  }
 }
 
 export function elements(

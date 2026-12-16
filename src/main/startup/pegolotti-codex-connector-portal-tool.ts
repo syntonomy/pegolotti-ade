@@ -177,7 +177,7 @@ export function pegolottiCodexConnectorPortalTool(
                     profileId,
                     getLogs,
                     request.taskId,
-                    true,
+                    'worker',
                     stillOwnsTask
                   )
                 }

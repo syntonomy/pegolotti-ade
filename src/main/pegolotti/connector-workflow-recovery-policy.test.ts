@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { connectorWorkflowStep, newConnectorWorkflow } from './connector-workflow-plan'
 import {
   connectorRecoveryDecision,
+  connectorRecoveryWaitCode,
   reserveConnectorRecovery,
   scheduleConnectorTransientRecovery
 } from './connector-workflow-recovery-policy'
@@ -127,4 +128,14 @@ it('gives an app correction its build attempt after a pause that never judged it
     'resume'
   )
   expect(connectorRecoveryDecision(record, onB, 99_999)).toBe('blocked')
+})
+
+it('parks a worker stopped on the owner sign-in until ADE proves that sign-in', () => {
+  const record = failedWorkflow('catalogue-timeout')
+  record.recovery = { attempts: 8, limit: 8, signature: 'spent', nextAt: 0, state: 'running' }
+  const stopped = { ...settled('owner'), workerBlock: 'portal-user-action-required' }
+
+  expect(connectorRecoveryDecision(record, stopped, 1)).toBe('waiting-user')
+  expect(connectorRecoveryWaitCode(record, stopped)).toBe('portal-user-action-required')
+  expect(connectorRecoveryDecision(record, { ...stopped, portalSignedIn: true }, 1)).toBe('blocked')
 })

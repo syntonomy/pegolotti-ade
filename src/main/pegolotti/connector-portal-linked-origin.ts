@@ -179,6 +179,7 @@ export function authenticateConnectorLinkedOrigin(
     if (outcome === 'authenticated') {
       entry.linked.authenticated.add(origin)
       entry.linkedInteraction = undefined
+      entry.linkedClosed = undefined
       // Native cookies only: a relay never offers a captured password for storage.
       await entry.session.access.persistNativeSession().catch(() => undefined)
       return
@@ -187,6 +188,12 @@ export function authenticateConnectorLinkedOrigin(
       entry.linkedInteraction = origin
       throw new ConnectorPortalAgentActionError(
         'La boutique liée demande une action du propriétaire auprès de son service d’identité. Appelle connexion:true : ADE ouvre cette boutique dans la fenêtre de connexion du même compte, puis relance la lecture.'
+      )
+    }
+    if (outcome === 'closed') {
+      entry.linkedClosed = origin
+      throw new ConnectorPortalAgentActionError(
+        'Le propriétaire a fermé la fenêtre de la boutique liée. Ne rappelle pas connexion:true : seul le propriétaire la rouvre.'
       )
     }
     throw new ConnectorPortalAgentActionError(
