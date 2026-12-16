@@ -169,7 +169,10 @@ export function AppWorkspaceShell(props: {
     >
       <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
         {unifiedTitlebar && (
-          <div className="titlebar" data-pegolotti-titlebar="">
+          <div
+            className="titlebar"
+            data-pegolotti-titlebar={conversations && !expertMode ? 'conversations' : ''}
+          >
             {titlebarLeftControls}
             {titlebarMainStrip}
           </div>

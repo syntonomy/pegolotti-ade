@@ -1,5 +1,6 @@
 import { PegolottiConversationList } from '@/components/pegolotti/conversations/PegolottiConversationList'
 import { PegolottiNavigation } from '@/components/pegolotti/shell/PegolottiNavigation'
+import { allowsPegolottiCommercialRoute } from './use-pegolotti-commercial-modules'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { PegolottiNavigation as Navigation } from './pegolotti-surface-props'
 
@@ -20,10 +21,13 @@ export function PegolottiShellRail({
     return (
       <PegolottiConversationList
         activeBotId={navigation.mainAssistantConversation?.botId}
+        page={navigation.mainAssistantPageOpen ? null : navigation.page}
+        settingsOpen={navigation.settingsPageOpen}
+        showStore={allowsPegolottiCommercialRoute('store', navigation.commercialAccess)}
         onOpen={navigation.openConversation}
         onOpenWatch={(productId) => void navigation.openDiscoveryWatch(productId)}
         onCreateAgent={createAgent}
-        onOpenSettings={() => navigate('settings')}
+        onNavigate={navigate}
       />
     )
   }

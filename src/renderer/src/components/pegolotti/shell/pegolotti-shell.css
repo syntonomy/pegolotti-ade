@@ -14,12 +14,34 @@
   color: var(--foreground);
 }
 
+.pegolotti-shell:not(.dark) [data-pegolotti-titlebar='conversations'] {
+  --bg-titlebar: var(--pegolotti-paper);
+  --tab-bar: var(--pegolotti-paper);
+  --tab-active: var(--pegolotti-surface);
+  --tab-inactive: var(--pegolotti-paper);
+  --tab-active-foreground: var(--pegolotti-ink);
+  --foreground: var(--pegolotti-ink);
+  --primary-text: var(--pegolotti-ink);
+  --muted-foreground: var(--pegolotti-caption);
+  --accent: var(--pegolotti-sunken);
+  --border: var(--pegolotti-line);
+}
+
 .pegolotti-shell .window-controls-btn {
   color: var(--pegolotti-rail-text);
 }
 
 .pegolotti-shell .window-controls-btn:not(.window-controls-close):hover {
   background: var(--pegolotti-rail-hover);
+}
+
+.pegolotti-shell:not(.dark):has([data-pegolotti-titlebar='conversations']) .window-controls-btn {
+  color: var(--pegolotti-ink);
+}
+
+.pegolotti-shell:not(.dark):has([data-pegolotti-titlebar='conversations'])
+  .window-controls-btn:not(.window-controls-close):hover {
+  background: var(--pegolotti-sunken);
 }
 
 .pegolotti-shell [data-slot='sheet-content']:is([data-side='left'], [data-side='right']) {
