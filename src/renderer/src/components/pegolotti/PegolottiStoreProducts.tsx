@@ -123,13 +123,13 @@ export function PegolottiStoreProducts({
               >
                 <ToggleGroupItem
                   value="list"
-                  aria-label={t('pegolotti.conversations.store.list', 'List')}
+                  aria-label={t('pegolotti.conversations.storeView.list', 'List')}
                 >
                   <List aria-hidden="true" />
                 </ToggleGroupItem>
                 <ToggleGroupItem
                   value="gallery"
-                  aria-label={t('pegolotti.conversations.store.gallery', 'Gallery')}
+                  aria-label={t('pegolotti.conversations.storeView.gallery', 'Gallery')}
                 >
                   <LayoutGrid aria-hidden="true" />
                 </ToggleGroupItem>
