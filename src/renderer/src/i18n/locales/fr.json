@@ -24461,6 +24461,13 @@
     "sendReport": "Envoyer le rapport"
   },
   "pegolotti": {
+    "conversations": {
+      "title": "Conversations",
+      "create": "Nouvelle conversation",
+      "replying": "Écrit…",
+      "needsYou": "Attend votre réponse",
+      "unread": "Non lu"
+    },
     "browserExtension": {
       "requestHint": "Choisissez le navigateur fournisseur dans Connexions. L’extension Pegolotti permet d’utiliser une session déjà ouverte dans Chrome.",
       "heading": "Navigateur fournisseur",

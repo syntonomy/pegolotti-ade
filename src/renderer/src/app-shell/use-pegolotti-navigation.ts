@@ -18,7 +18,8 @@ import { usePegolottiContextualAssistant } from './use-pegolotti-contextual-assi
 export function usePegolottiNavigation(
   enabled: boolean,
   expertMode: boolean,
-  access?: PegolottiCommercialAccess
+  access?: PegolottiCommercialAccess,
+  conversations = false
 ) {
   const commercialModules = usePegolottiCommercialModules(enabled && access === undefined)
   const commercialAccess = access ?? commercialAccessFromSnapshot(commercialModules)
@@ -35,7 +36,12 @@ export function usePegolottiNavigation(
     showAssistantWorkArea,
     setAssistantWorldOpen,
     ...mainAssistant
-  } = usePegolottiMainAssistantRoute(mainAssistantPageOpen, setVisibleRoute, commercialAccess)
+  } = usePegolottiMainAssistantRoute(
+    mainAssistantPageOpen,
+    setVisibleRoute,
+    commercialAccess,
+    conversations
+  )
 
   const surface = usePegolottiCommercialRoute(
     visibleRoute.surface,

@@ -32,6 +32,12 @@ const KIND_BY_ROLE: Partial<
   recipes: 'module'
 }
 
+export function pegolottiConversationKind(
+  bot: Pick<Bot, 'pegolottiManagedRole'>
+): PegolottiConversationKind | undefined {
+  return bot.pegolottiManagedRole ? KIND_BY_ROLE[bot.pegolottiManagedRole] : undefined
+}
+
 function rank(conversation: PegolottiConversation): number {
   if (conversation.pinned) {
     return 0
@@ -49,7 +55,7 @@ export function listPegolottiConversations(
 ): PegolottiConversation[] {
   const conversations: PegolottiConversation[] = []
   for (const bot of bots) {
-    const kind = bot.pegolottiManagedRole && KIND_BY_ROLE[bot.pegolottiManagedRole]
+    const kind = pegolottiConversationKind(bot)
     const supplierId = pegolottiSupplierAgentSupplierId(bot)
     if (!kind || bot.firstRun || (kind === 'supplier' && !supplierId)) {
       continue
