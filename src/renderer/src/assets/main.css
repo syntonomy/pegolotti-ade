@@ -583,9 +583,15 @@
 :root.pegolotti-shell {
   --pegolotti-ink: #0b2030;
   --pegolotti-yellow: #ffc400;
-  --pegolotti-paper: #f5f7f8;
-  --pegolotti-surface: #fff;
-  --pegolotti-line: #dde4e8;
+  --pegolotti-yellow-soft: #fff1bf;
+  --pegolotti-paper: #f7f1e8;
+  --pegolotti-surface: #fffdfa;
+  --pegolotti-sunken: #f0ede7;
+  --pegolotti-line: color-mix(in srgb, var(--pegolotti-ink) 12%, var(--pegolotti-surface));
+  --pegolotti-supplier-1: #1d4f9f;
+  --pegolotti-supplier-2: #9a3412;
+  --pegolotti-supplier-3: #115e59;
+  --pegolotti-supplier-4: #5b2bb5;
   --pegolotti-caption: #607079;
   --pegolotti-rail-text: #e0e8ed;
   --pegolotti-rail-muted: #91a7b5;
@@ -629,9 +635,13 @@
   --floating-surface: color-mix(in srgb, var(--popover) 96%, transparent);
   --dialog-surface: var(--popover);
   --primary-text: var(--pegolotti-ink);
+  --chat-user-message: var(--pegolotti-yellow-soft);
 }
 
 :root.pegolotti-shell.dark {
+  --chat-user-message: initial;
+  --pegolotti-yellow-soft: color-mix(in srgb, var(--pegolotti-yellow) 24%, var(--pegolotti-ink));
+  --pegolotti-sunken: var(--pegolotti-rail-hover);
   --background: var(--pegolotti-ink);
   --foreground: var(--pegolotti-rail-text);
   --card: var(--pegolotti-rail-line);

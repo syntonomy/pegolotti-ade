@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { PegolottiConversation } from '../../../../../shared/pegolotti-conversations'
-import { PegolottiConversationListView } from './PegolottiConversationList'
+import { PegolottiConversationListView } from './PegolottiConversationListView'
+import { PegolottiDestinationRail } from './PegolottiDestinationRail'
 
 const at = (hour: number, minute: number): number => new Date().setHours(hour, minute, 0, 0)
 const row = (
@@ -51,17 +52,24 @@ const conversations = [
 ]
 
 export const list = defineFixture({
-  width: 320,
+  width: 480,
   // The Pegolotti tokens live on the shell class the desktop sets at startup.
   setup: () => document.documentElement.classList.add('pegolotti-shell'),
   render: () => (
-    <div className="flex h-[520px]">
+    <div className="flex h-[620px] bg-background text-foreground">
+      <PegolottiDestinationRail
+        current="suppliers"
+        showStore
+        unread={{ pegolotti: 1, suppliers: 3 }}
+        onOpen={() => {}}
+      />
       <PegolottiConversationListView
+        title="Fournisseurs"
+        createLabel="Ajouter un fournisseur"
         conversations={conversations}
         activeBotId="metro"
         onOpen={() => {}}
-        onCreateAgent={() => {}}
-        onOpenSettings={() => {}}
+        onCreate={() => {}}
       />
     </div>
   )

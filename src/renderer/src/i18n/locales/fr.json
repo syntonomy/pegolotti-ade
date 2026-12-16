@@ -24462,12 +24462,27 @@
   },
   "pegolotti": {
     "conversations": {
-      "title": "Conversations",
+      "title": "Discussions",
       "offers": "{{count}} offres, {{unread}} non lues",
       "create": "Nouvelle conversation",
       "replying": "Écrit…",
       "needsYou": "Attend votre réponse",
-      "unread": "Non lu"
+      "unread": "Non lu",
+      "search": "Rechercher",
+      "all": "Toutes",
+      "unreadFilter": "Non lues",
+      "unreadCount": "Non lues · {{count}}",
+      "empty": "Aucune discussion ici.",
+      "store": "Magasin",
+      "suppliers": "Fournisseurs",
+      "settings": "Réglages",
+      "addSupplier": "Ajouter un fournisseur",
+      "supplierAgent": "Agent dédié",
+      "mainAgent": "Assistant de votre restaurant",
+      "watchAgent": "Recherche et veille de prix",
+      "assistantAgent": "Assistant",
+      "home": "Accueil",
+      "info": "Infos"
     },
     "browserExtension": {
       "requestHint": "Choisissez le navigateur fournisseur dans Connexions. L’extension Pegolotti permet d’utiliser une session déjà ouverte dans Chrome.",

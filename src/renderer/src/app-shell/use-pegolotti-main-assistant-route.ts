@@ -37,12 +37,25 @@ function activeAssistantScope(state: ReturnType<typeof useAppStore.getState>): s
 /** A conversation's profile tabs; the first shows until the person or its agent opens another. */
 function conversationProfileTabs(bot: Bot): PegolottiVisibleRoute[] {
   const supplierId = pegolottiSupplierAgentSupplierId(bot)
+  const record = (profileTab: 'overview' | 'conditions' | 'settings'): PegolottiVisibleRoute => ({
+    surface: 'suppliers',
+    extensionsOrigin: null,
+    supplierFocus: { destination: 'suppliers', supplierId, profileTab }
+  })
+  const page = (destination: 'catalogue' | 'orders' | 'prices'): PegolottiVisibleRoute => ({
+    surface: destination,
+    extensionsOrigin: null,
+    supplierFocus: { destination, supplierId }
+  })
   return supplierId
-    ? (['suppliers', 'catalogue', 'orders', 'prices'] as const).map((destination) => ({
-        surface: destination,
-        extensionsOrigin: null,
-        supplierFocus: { destination, supplierId }
-      }))
+    ? [
+        record('overview'),
+        page('catalogue'),
+        page('orders'),
+        record('conditions'),
+        page('prices'),
+        record('settings')
+      ]
     : (['store', 'preparation', 'orders'] as const).map((surface) => ({
         surface,
         extensionsOrigin: null

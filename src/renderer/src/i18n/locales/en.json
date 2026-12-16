@@ -32675,7 +32675,22 @@
       "unread": "Unread",
       "create": "New conversation",
       "title": "Conversations",
-      "offers": "{{count}} offers, {{unread}} unread"
+      "offers": "{{count}} offers, {{unread}} unread",
+      "search": "Search",
+      "all": "All",
+      "unreadFilter": "Unread",
+      "unreadCount": "Unread · {{count}}",
+      "empty": "No conversation here.",
+      "store": "Store",
+      "suppliers": "Suppliers",
+      "settings": "Settings",
+      "addSupplier": "Add a supplier",
+      "supplierAgent": "Dedicated agent",
+      "mainAgent": "Your restaurant’s assistant",
+      "watchAgent": "Search and price watch",
+      "assistantAgent": "Assistant",
+      "home": "Home",
+      "info": "Info"
     }
   },
   "skills": {

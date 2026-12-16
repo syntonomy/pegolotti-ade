@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus, Settings } from 'lucide-react'
 import { useBotOwnChatTree } from '@/components/bots/use-bot-chat-tree'
-import { Button } from '@/components/ui/button'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
@@ -13,7 +10,8 @@ import {
   pegolottiConversationKind,
   type PegolottiConversation
 } from '../../../../../shared/pegolotti-conversations'
-import { PegolottiBrandMark } from '../shell/PegolottiBrandMark'
+import { PegolottiConversationListView } from './PegolottiConversationListView'
+import { PegolottiDestinationRail, type PegolottiDestination } from './PegolottiDestinationRail'
 import { usePegolottiConversationSeen } from './use-pegolotti-conversation-seen'
 import { usePegolottiDiscoveryWatches } from './use-pegolotti-discovery-watches'
 
@@ -31,167 +29,36 @@ function HomeChatReader({
   return null
 }
 
-function lastActiveLabel(at: number, locale: string): string {
-  const date = new Date(at)
-  const today = new Date().toDateString() === date.toDateString()
-  return new Intl.DateTimeFormat(
-    locale,
-    today ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit' }
-  ).format(date)
+const SUPPLIER_PAGES: readonly unknown[] = [
+  'suppliers',
+  'catalogue',
+  'orders',
+  'supplier-discovery'
+]
+
+function waiting(conversation: PegolottiConversation): boolean {
+  return conversation.unread || conversation.live === 'needs-you'
 }
 
-function ConversationRow({
-  conversation,
-  active,
-  locale,
-  onOpen
-}: {
-  conversation: PegolottiConversation
-  active: boolean
-  locale: string
-  onOpen: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const status =
-    conversation.live === 'replying'
-      ? t('pegolotti.conversations.replying', 'Writing…')
-      : conversation.live === 'needs-you'
-        ? t('pegolotti.conversations.needsYou', 'Waiting for your answer')
-        : // A reply's preview is its raw Markdown; the row shows words only.
-          conversation.preview?.replace(/[*_`#>]+/g, '').trim()
-  return (
-    <li>
-      <button
-        type="button"
-        aria-current={active ? 'page' : undefined}
-        onClick={onOpen}
-        className={cn(
-          'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none',
-          'hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
-          active && 'bg-accent'
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
-            conversation.kind === 'pegolotti'
-              ? 'bg-[var(--pegolotti-ink)] text-[var(--pegolotti-yellow)]'
-              : 'bg-muted text-foreground'
-          )}
-        >
-          {conversation.kind === 'pegolotti' ? (
-            <PegolottiBrandMark />
-          ) : (
-            conversation.title.slice(0, 1).toLocaleUpperCase(locale)
-          )}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">
-              {conversation.title}
-            </span>
-            {conversation.lastActiveAt > 0 && (
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {lastActiveLabel(conversation.lastActiveAt, locale)}
-              </span>
-            )}
-          </span>
-          <span className="flex items-center gap-2">
-            <span
-              className={cn(
-                'min-w-0 flex-1 truncate text-xs',
-                conversation.live === 'needs-you' ? 'text-foreground' : 'text-muted-foreground'
-              )}
-            >
-              {status ?? ' '}
-            </span>
-            {conversation.unread && (
-              <span className="size-2 shrink-0 rounded-full bg-[var(--pegolotti-yellow)]">
-                <span className="sr-only">{t('pegolotti.conversations.unread', 'Unread')}</span>
-              </span>
-            )}
-          </span>
-        </span>
-      </button>
-    </li>
-  )
-}
-
-export function PegolottiConversationListView({
-  conversations,
-  activeBotId,
-  onOpen,
-  onCreateAgent,
-  onOpenSettings
-}: {
-  conversations: readonly PegolottiConversation[]
-  activeBotId: string | undefined
-  onOpen: (conversation: PegolottiConversation) => void
-  onCreateAgent: () => void
-  onOpenSettings: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const locale = useIntlLocale()
-  const createLabel = t('pegolotti.conversations.create', 'New conversation')
-  const settingsLabel = t('pegolotti.desktop.935a52e205a9', 'Settings')
-  return (
-    <nav
-      aria-label={t('pegolotti.conversations.title', 'Conversations')}
-      className="flex w-80 shrink-0 flex-col border-r border-border bg-card"
-    >
-      <div className="flex shrink-0 items-center gap-1 px-4 pt-4 pb-2">
-        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
-          {t('pegolotti.conversations.title', 'Conversations')}
-        </h1>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          aria-label={createLabel}
-          title={createLabel}
-          onClick={onCreateAgent}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          aria-label={settingsLabel}
-          title={settingsLabel}
-          onClick={onOpenSettings}
-        >
-          <Settings aria-hidden="true" />
-        </Button>
-      </div>
-      <ul className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
-        {conversations.map((conversation) => (
-          <ConversationRow
-            key={`${conversation.botId}:${conversation.productId ?? ''}`}
-            conversation={conversation}
-            active={!conversation.productId && conversation.botId === activeBotId}
-            locale={locale}
-            onOpen={() => onOpen(conversation)}
-          />
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
+/** The conversations interface's left side: the destination rail, then the list it opens. */
 export function PegolottiConversationList({
   activeBotId,
+  page,
+  settingsOpen,
+  showStore,
   onOpen,
   onOpenWatch,
   onCreateAgent,
-  onOpenSettings
+  onNavigate
 }: {
   activeBotId: string | undefined
+  page: string | null
+  settingsOpen: boolean
+  showStore: boolean
   onOpen: (bot: Bot) => void
   onOpenWatch: (productId: string) => void
   onCreateAgent: () => void
-  onOpenSettings: () => void
+  onNavigate: (route: 'store' | 'suppliers' | 'settings') => void
 }): React.JSX.Element {
   const bots = useBots()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
@@ -258,27 +125,65 @@ export function PegolottiConversationList({
       }))
     ]
   }, [seenConversations, watched, listed, t])
+  const suppliers = conversations.filter(({ kind }) => kind === 'supplier')
+  const others = conversations.filter(({ kind }) => kind !== 'supplier')
+  const active = conversations.find(
+    (conversation) => !conversation.productId && conversation.botId === activeBotId
+  )
+  const section = !active ? undefined : active.kind === 'supplier' ? 'suppliers' : 'pegolotti'
+  const current: PegolottiDestination | undefined = settingsOpen
+    ? 'settings'
+    : (section ??
+      (page === 'store' ? 'store' : SUPPLIER_PAGES.includes(page) ? 'suppliers' : undefined))
+  const rows = section === 'suppliers' ? suppliers : others
+  const open = (conversation: PegolottiConversation | undefined): boolean => {
+    const bot = listed.find(({ id }) => id === conversation?.botId)
+    if (conversation?.productId) {
+      onOpenWatch(conversation.productId)
+    } else if (bot) {
+      onOpen(bot)
+    }
+    return Boolean(bot)
+  }
   return (
     <>
       {listed.map((bot) => (
         <HomeChatReader key={bot.id} bot={bot} onChat={onChat} />
       ))}
-      <PegolottiConversationListView
-        conversations={conversations}
-        activeBotId={activeBotId}
-        onOpen={(conversation) => {
-          if (conversation.productId) {
-            onOpenWatch(conversation.productId)
-            return
-          }
-          const bot = listed.find(({ id }) => id === conversation.botId)
-          if (bot) {
-            onOpen(bot)
+      <PegolottiDestinationRail
+        current={current}
+        showStore={showStore}
+        unread={{
+          pegolotti: others.filter(waiting).length,
+          suppliers: suppliers.filter(waiting).length
+        }}
+        onOpen={(destination) => {
+          if (destination === 'pegolotti') {
+            open(others.find(({ kind }) => kind === 'pegolotti'))
+          } else if (destination !== 'suppliers' || !open(suppliers[0])) {
+            onNavigate(destination)
           }
         }}
-        onCreateAgent={onCreateAgent}
-        onOpenSettings={onOpenSettings}
       />
+      {section && (section === 'suppliers' || rows.length > 1) && (
+        <PegolottiConversationListView
+          key={section}
+          title={
+            section === 'suppliers'
+              ? t('pegolotti.conversations.suppliers', 'Suppliers')
+              : t('pegolotti.conversations.title', 'Conversations')
+          }
+          createLabel={
+            section === 'suppliers'
+              ? t('pegolotti.conversations.addSupplier', 'Add a supplier')
+              : t('pegolotti.conversations.create', 'New conversation')
+          }
+          conversations={rows}
+          activeBotId={activeBotId}
+          onOpen={open}
+          onCreate={section === 'suppliers' ? () => onNavigate('suppliers') : onCreateAgent}
+        />
+      )}
     </>
   )
 }

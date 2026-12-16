@@ -81,6 +81,11 @@ export function PegolottiSupplierRecordsPage({
         connectorRequest?.profileId === activeProfileId ? connectorRequest : undefined
       }
       expertMode={expertMode}
+      supplierProfile={
+        view === 'suppliers' && navigation.conversationTabs && initialSupplier
+          ? (suppliersFocus?.profileTab ?? 'overview')
+          : undefined
+      }
       onOpenChat={openBusinessAssistant}
       onOpenSupplierAgent={openSupplierAgent}
     />

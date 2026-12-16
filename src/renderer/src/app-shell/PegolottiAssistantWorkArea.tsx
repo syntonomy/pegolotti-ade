@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import {
   Select,
   SelectContent,
@@ -12,6 +12,7 @@ import {
   getPegolottiBusinessPage,
   PEGOLOTTI_BUSINESS_PAGES
 } from '../../../shared/pegolotti-business-modules'
+import type { PegolottiVisibleRoute } from './pegolotti-navigation-intent'
 import type { PegolottiNavigation, PegolottiSurfaceProps } from './pegolotti-surface-props'
 import { PegolottiWorkspaceViews } from './PegolottiWorkspaceViews'
 import { allowsPegolottiCommercialRoute } from './use-pegolotti-commercial-modules'
@@ -20,6 +21,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 
 const keepConversation = () => {}
+
+/** Which part of a supplier's record a profile tab shows; undefined for a whole page. */
+function profilePart(route: PegolottiVisibleRoute | undefined): string | undefined {
+  const focus = route?.supplierFocus
+  return focus?.destination === 'suppliers' && focus.supplierId
+    ? (focus.profileTab ?? 'overview')
+    : undefined
+}
 
 export function PegolottiAssistantWorkArea({
   api,
@@ -76,24 +85,40 @@ export function PegolottiAssistantWorkArea({
       aria-label={t('pegolotti.assistants.4eecdf9d94d0', 'Workspace')}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
+      <div
+        className={cn(
+          'flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4',
+          !navigation.conversationTabs && 'py-3'
+        )}
+      >
         {navigation.conversationTabs ? (
-          <div role="tablist" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+          <div role="tablist" className="flex min-w-0 items-center gap-4 overflow-x-auto">
             {navigation.conversationTabs.map((tab) => {
               const page = getPegolottiBusinessPage(tab.surface)
-              const selected = area?.surface === tab.surface
+              const part = profilePart(tab)
+              const selected = area?.surface === tab.surface && profilePart(area) === part
               return page ? (
-                <Button
-                  key={page.route}
+                <button
+                  key={`${page.route}:${part ?? ''}`}
                   type="button"
                   role="tab"
-                  size="sm"
                   aria-selected={selected}
-                  variant={selected ? 'secondary' : 'ghost'}
+                  className={cn(
+                    'shrink-0 border-b-[3px] px-0.5 pt-5 pb-4 text-[13.5px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    selected
+                      ? 'border-[var(--pegolotti-yellow)] text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                  )}
                   onClick={() => navigation.openConversationTab(tab)}
                 >
-                  {pageTitles[page.route]}
-                </Button>
+                  {part === 'overview'
+                    ? t('pegolotti.conversations.home', 'Home')
+                    : part === 'conditions'
+                      ? t('pegolotti.suppliers.d522dc65b47f', 'Terms')
+                      : part === 'settings'
+                        ? t('pegolotti.conversations.info', 'Info')
+                        : pageTitles[page.route]}
+                </button>
               ) : null
             })}
           </div>
@@ -102,30 +127,34 @@ export function PegolottiAssistantWorkArea({
             {t('pegolotti.assistants.4eecdf9d94d0', 'Workspace')}
           </span>
         )}
-        <Select
-          value={screen?.route ?? ''}
-          onValueChange={(route) => {
-            const choice = getPegolottiBusinessPage(route)
-            if (choice) {
-              navigation.openAssistantWorkArea(choice.route)
-            }
-          }}
-        >
-          <SelectTrigger
-            aria-label={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')}
-            size="sm"
-            className="max-w-full"
+        {!navigation.conversationTabs?.some(profilePart) && (
+          <Select
+            value={screen?.route ?? ''}
+            onValueChange={(route) => {
+              const choice = getPegolottiBusinessPage(route)
+              if (choice) {
+                navigation.openAssistantWorkArea(choice.route)
+              }
+            }}
           >
-            <SelectValue placeholder={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')} />
-          </SelectTrigger>
-          <SelectContent>
-            {PEGOLOTTI_BUSINESS_PAGES.filter(({ route }) => available(route)).map(({ route }) => (
-              <SelectItem key={route} value={route}>
-                {pageTitles[route]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              aria-label={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')}
+              size="sm"
+              className="max-w-full"
+            >
+              <SelectValue
+                placeholder={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {PEGOLOTTI_BUSINESS_PAGES.filter(({ route }) => available(route)).map(({ route }) => (
+                <SelectItem key={route} value={route}>
+                  {pageTitles[route]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
       <div
         ref={setDetailContainer}

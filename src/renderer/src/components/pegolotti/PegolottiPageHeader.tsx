@@ -29,11 +29,14 @@ export function PegolottiPageContent({
 
 export function PegolottiPageHeader({
   title,
+  lead,
   icon: Icon,
   compact,
   children
 }: {
   title: string
+  /** Shown in place of the icon and title, which stays the header's name. */
+  lead?: ReactNode
   icon?: LucideIcon
   compact?: boolean
   children?: ReactNode
@@ -55,8 +58,12 @@ export function PegolottiPageHeader({
             compact ? 'gap-2 text-lg' : 'gap-3 text-2xl @lg:text-3xl'
           )}
         >
-          {Icon && <Icon aria-hidden="true" className="size-5 shrink-0" />}
-          {title}
+          {lead ?? (
+            <>
+              {Icon && <Icon aria-hidden="true" className="size-5 shrink-0" />}
+              {title}
+            </>
+          )}
         </h1>
         {(children || openWorld) && (
           <div className="flex flex-wrap items-center gap-2">
