@@ -175,34 +175,39 @@ export function PegolottiSupplierHomeView({
           onOpen={onOpenOrders}
         >
           <ul className="px-5 pb-3">
-            {orders.map((order) => (
-              <li
-                key={order.id}
-                className="flex items-center gap-3 border-t border-border py-3 first:border-t-0"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold wrap-anywhere">
-                    {order.reference
-                      ? t('pegolotti.conversations.supplierHome.orderNumber', 'No. {{reference}}', {
-                          reference: order.reference
-                        })
-                      : t('pegolotti.conversations.supplierHome.order', 'Order')}
+            {orders.map((order) => {
+              const date = order.orderedOn ?? order.sourceInvoiceIssuedOn
+              return (
+                <li
+                  key={order.id}
+                  className="flex items-center gap-3 border-t border-border py-3 first:border-t-0"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold wrap-anywhere">
+                      {order.reference
+                        ? t(
+                            'pegolotti.conversations.supplierHome.orderNumber',
+                            'No. {{reference}}',
+                            {
+                              reference: order.reference
+                            }
+                          )
+                        : t('pegolotti.conversations.supplierHome.order', 'Order')}
+                    </span>
+                    {date && (
+                      <span className="block text-[12.5px] text-muted-foreground">
+                        {formatPegolottiDate(date)}
+                      </span>
+                    )}
                   </span>
-                  {(order.orderedOn ?? order.sourceInvoiceIssuedOn) && (
-                    <span className="block text-[12.5px] text-muted-foreground">
-                      {formatPegolottiDate(
-                        (order.orderedOn ?? order.sourceInvoiceIssuedOn) as string
-                      )}
+                  {order.totalCents != null && (
+                    <span className="text-sm font-bold whitespace-nowrap tabular-nums">
+                      {formatPegolottiAmount(order.totalCents)}
                     </span>
                   )}
-                </span>
-                {order.totalCents != null && (
-                  <span className="text-sm font-bold whitespace-nowrap tabular-nums">
-                    {formatPegolottiAmount(order.totalCents)}
-                  </span>
-                )}
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         </Section>
       )}
