@@ -96,7 +96,7 @@ export function normalizeLoadedGlobalSettings(
       defaults.settings
     ),
     pegolottiExpertMode: parsed.settings?.pegolottiExpertMode === true,
-    pegolottiConversations: parsed.settings?.pegolottiConversations === true,
+    pegolottiConversations: parsed.settings?.pegolottiConversations !== false,
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance

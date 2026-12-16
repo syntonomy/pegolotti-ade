@@ -180,7 +180,7 @@ export function buildDefaultSettings(args: {
     sourceControlCompareAgainstUpstream: false,
     prAutoRefresh: 'default',
     pegolottiExpertMode: false,
-    pegolottiConversations: false,
+    pegolottiConversations: true,
     showTitlebarAppName: true,
     showTasksButton: true,
     showAutomationsButton: true,
