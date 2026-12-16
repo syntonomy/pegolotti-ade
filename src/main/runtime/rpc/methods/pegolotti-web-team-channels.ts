@@ -22,11 +22,13 @@ const readableRoles: Partial<Record<NonNullable<Bot['pegolottiManagedRole']>, st
 export function readPegolottiWebTeamChannels(bots: readonly Bot[]): PegolottiWebTeamChannel[] {
   const channels = new Map<string, PegolottiWebTeamChannel>()
   for (const { pegolottiManagedRole, templateId, name, chatSessionId, firstRun } of bots) {
+    // A supplier's own agent has no template: its conversation is the supplier's channel.
     const supported =
-      templateId &&
-      (pegolottiManagedRole
-        ? readableRoles[pegolottiManagedRole] === templateId
-        : templateId === PEGOLOTTI_PRODUCTS_TEMPLATE)
+      pegolottiManagedRole === 'supplier-agent' ||
+      (templateId &&
+        (pegolottiManagedRole
+          ? readableRoles[pegolottiManagedRole] === templateId
+          : templateId === PEGOLOTTI_PRODUCTS_TEMPLATE))
     if (!firstRun && chatSessionId && supported) {
       channels.set(chatSessionId, { sessionId: chatSessionId, name: name.slice(0, 160) })
     }
