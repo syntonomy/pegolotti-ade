@@ -3,7 +3,11 @@ import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { useAppStore } from '@/store'
+import type { Bot } from '../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { pegolottiSupplierAgentSupplierId } from '../../../shared/bots/pegolotti-supplier-access'
+import { pegolottiConversationKind } from '../../../shared/pegolotti-conversations'
+import { openPegolottiAssistantChat } from '@/lib/pegolotti-assistant-chat'
 import type { PegolottiVisibleRoute, ProductPage } from './pegolotti-navigation-intent'
 import {
   allowsPegolottiCommercialRoute,
@@ -22,10 +26,23 @@ function activeAssistantScope(state: ReturnType<typeof useAppStore.getState>): s
   ])
 }
 
+/** What a conversation shows beside it until the person or its agent opens another screen. */
+function conversationProfile(bot: Bot): PegolottiVisibleRoute {
+  const supplierId = pegolottiSupplierAgentSupplierId(bot)
+  return supplierId
+    ? {
+        surface: 'suppliers',
+        extensionsOrigin: null,
+        supplierFocus: { destination: 'suppliers', supplierId }
+      }
+    : { surface: 'store', extensionsOrigin: null }
+}
+
 export function usePegolottiMainAssistantRoute(
   mainAssistantPageOpen: boolean,
   setVisibleRoute: Dispatch<SetStateAction<PegolottiVisibleRoute>>,
-  commercialAccess?: PegolottiCommercialAccess
+  commercialAccess?: PegolottiCommercialAccess,
+  conversations = false
 ) {
   const [workArea, setWorkArea] = useState<{ scope: string; route: PegolottiVisibleRoute }>()
   const attemptedProfile = useRef<string | null>(null)
@@ -40,10 +57,14 @@ export function usePegolottiMainAssistantRoute(
   )
   const activeScope = useAppStore(activeAssistantScope)
   const bot = useBotForWorkspace(worktreeId)
+  // The conversations interface hosts every listed agent where the main assistant alone used to sit.
+  const hosted = Boolean(
+    bot &&
+    (bot.pegolottiManagedRole === 'main-assistant' ||
+      (conversations && pegolottiConversationKind(bot)))
+  )
   const sessionId = useAppStore((state) =>
-    bot?.pegolottiManagedRole === 'main-assistant'
-      ? selectFocusedChatTab(state, worktreeId)?.entityId
-      : undefined
+    hosted ? selectFocusedChatTab(state, worktreeId)?.entityId : undefined
   )
 
   const showMainAssistantPage = useCallback((): void => {
@@ -96,6 +117,18 @@ export function usePegolottiMainAssistantRoute(
     }
   }, [mainAssistantPageOpen, profileId, ready, selectMainAssistant, switching])
 
+  const openConversation = useCallback(
+    (conversationBot: Bot): void => {
+      if (conversationBot.pegolottiManagedRole === 'main-assistant') {
+        selectMainAssistant()
+        return
+      }
+      showMainAssistantPage()
+      void openPegolottiAssistantChat(conversationBot, undefined, { resumeConversation: true })
+    },
+    [selectMainAssistant, showMainAssistantPage]
+  )
+
   const showAssistantWorkArea = useCallback(
     (route: PegolottiVisibleRoute): void => {
       const scope = activeAssistantScope(useAppStore.getState())
@@ -127,8 +160,9 @@ export function usePegolottiMainAssistantRoute(
     openAssistantWorkArea,
     setAssistantWorldOpen,
     mainAssistantOpening: assistantOpening,
+    openConversation,
     mainAssistantConversation:
-      mainAssistantPageOpen && bot?.pegolottiManagedRole === 'main-assistant'
+      mainAssistantPageOpen && bot && hosted
         ? { botId: bot.id, hostId: bot.hostId, sessionId }
         : undefined,
     assistantWorkArea:
@@ -137,6 +171,8 @@ export function usePegolottiMainAssistantRoute(
       workArea.scope === activeScope &&
       allowsPegolottiCommercialRoute(workArea.route.surface, commercialAccess)
         ? workArea.route
-        : undefined
+        : mainAssistantPageOpen && conversations && bot && hosted
+          ? conversationProfile(bot)
+          : undefined
   }
 }

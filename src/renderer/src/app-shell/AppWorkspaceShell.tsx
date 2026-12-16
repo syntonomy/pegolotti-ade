@@ -19,10 +19,11 @@ import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
-import { PegolottiNavigation } from '@/components/pegolotti/shell/PegolottiNavigation'
 import { usePegolottiNavigation } from './use-pegolotti-navigation'
+import { usePegolottiConversationsMode } from './use-pegolotti-conversations-mode'
 import { usePegolottiExpertMode } from './use-pegolotti-expert-mode'
 import { PegolottiNewAgent } from './PegolottiSurfaces'
+import { PegolottiShellRail } from './PegolottiShellRail'
 import { PegolottiWorkspaceViews } from './PegolottiWorkspaceViews'
 import {
   PegolottiMainAssistantPanels,
@@ -96,8 +97,9 @@ export function AppWorkspaceShell(props: {
   const unifiedTitlebar = Boolean(supplierApi)
   const { expertMode } = usePegolottiExpertMode()
   const showWorkspaceTools = !unifiedTitlebar || expertMode
-  const navigation = usePegolottiNavigation(unifiedTitlebar, expertMode)
-  const { page, navigate, createAgent, businessAssistantOpen, mainAssistantPageOpen } = navigation
+  const { conversations } = usePegolottiConversationsMode()
+  const navigation = usePegolottiNavigation(unifiedTitlebar, expertMode, undefined, conversations)
+  const { page, businessAssistantOpen, mainAssistantPageOpen } = navigation
   const compactAssistant = useMediaQuery('(max-width: 69rem)')
   const [showAssistantInterface, setShowAssistantInterface] = useState(false)
   const interfaceOnly = mainAssistantPageOpen && compactAssistant && showAssistantInterface
@@ -174,20 +176,11 @@ export function AppWorkspaceShell(props: {
         )}
         <div className="flex flex-row flex-1 min-h-0 min-w-0 overflow-hidden">
           {supplierApi && (
-            <PegolottiNavigation
-              active={
-                navigation.settingsPageOpen
-                  ? 'settings'
-                  : mainAssistantPageOpen
-                    ? 'assistant'
-                    : (page ??
-                      (layout.activeView === 'terminal' ? 'workspaces' : layout.activeView))
-              }
+            <PegolottiShellRail
+              navigation={navigation}
+              conversations={conversations && !expertMode}
               expertMode={expertMode}
-              commercialAccess={navigation.commercialAccess}
-              onNavigate={navigate}
-              onCreateAgent={createAgent}
-              onOpenSettings={() => navigate('settings')}
+              nativeView={layout.activeView}
             />
           )}
           <div className="flex flex-row flex-1 min-h-0 min-w-0 overflow-hidden">

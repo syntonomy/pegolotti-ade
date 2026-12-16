@@ -32668,6 +32668,13 @@
       "unitPrice": "Unit price",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out"
+    },
+    "conversations": {
+      "replying": "Writing…",
+      "needsYou": "Waiting for your answer",
+      "unread": "Unread",
+      "create": "New conversation",
+      "title": "Conversations"
     }
   },
   "skills": {
