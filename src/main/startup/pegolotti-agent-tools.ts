@@ -59,6 +59,7 @@ import {
   prepareRecipesAssistant,
   prepareSuppliersAssistant
 } from './pegolotti-assistant-provisioning'
+import { registerPegolottiSupplierAgentIpc } from './pegolotti-supplier-agent-provisioning'
 
 const assistantRequest = z.object({
   name: BotNameSchema,
@@ -70,6 +71,7 @@ export function registerPegolottiAgentTools(): void {
   registerPegolottiPurchasingAccessIpc()
   registerPegolottiChatDraftIpc()
   registerPegolottiPriceAssistantIpc()
+  registerPegolottiSupplierAgentIpc()
   registerPegolottiPortalPreviewIpc((botId, supplierId) => {
     const bot =
       state.runtime?.bots.enabled() && state.runtime.bots.list().find((entry) => entry.id === botId)

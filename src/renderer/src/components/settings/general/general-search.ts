@@ -244,6 +244,14 @@ export const getPegolottiExpertModeSearchEntry = createLocalizedCatalog(() => ({
   )
 }))
 
+export const getPegolottiConversationsSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.pegolotti.conversations.label', 'Conversations interface'),
+  description: translate(
+    'settings.pegolotti.conversations.description',
+    'Show Pegolotti as a list of conversations, one per supplier. Under construction.'
+  )
+}))
+
 export const getPegolottiBackgroundCollectionSearchEntry = createLocalizedCatalog(() => ({
   title: translate('pegolotti.backgroundCollection.title', 'Collections in the background'),
   description: translate(
@@ -258,7 +266,11 @@ export const getPegolottiBackgroundCollectionSearchEntry = createLocalizedCatalo
 }))
 
 function pegolottiSearchEntries(): SettingsSearchEntry[] {
-  return [getPegolottiExpertModeSearchEntry(), getPegolottiBackgroundCollectionSearchEntry()]
+  return [
+    getPegolottiExpertModeSearchEntry(),
+    getPegolottiConversationsSearchEntry(),
+    getPegolottiBackgroundCollectionSearchEntry()
+  ]
 }
 
 export function getGeneralPaneSearchEntries(

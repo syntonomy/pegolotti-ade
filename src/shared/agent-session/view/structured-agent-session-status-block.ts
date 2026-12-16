@@ -17,6 +17,7 @@ import { botImportDoneOf, botImportPlanOf } from '../../bots/bot-import-cards'
 import { botRequestCardOf } from '../../bots/bot-request-card'
 import { googleSetupCardOf } from '../../google/google-setup-card'
 import { composioSetupCardOf } from '../../composio/composio-setup-card'
+import { pegolottiConversationEventOf } from '../../pegolotti-conversation-event-note'
 import type { NativeChatTextBlock } from '../../native-chat/native-chat-types'
 import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
@@ -46,6 +47,7 @@ export function structuredAgentSessionStatusBlock(
       : null
   const googleSetup = googleSetupCardOf(body)
   const composioSetup = composioSetupCardOf(body)
+  const pegolottiEvent = pegolottiConversationEventOf(body)
   const presentation =
     body.presentation ??
     (modelFallback ? AGENT_SESSION_TURN_NOTICE_PRESENTATION : undefined) ??
@@ -71,6 +73,7 @@ export function structuredAgentSessionStatusBlock(
     ...(botRequest ? { botRequest } : {}),
     ...(googleSetup ? { googleSetup } : {}),
     ...(composioSetup ? { composioSetup } : {}),
+    ...(pegolottiEvent ? { pegolottiEvent } : {}),
     ...(body.forkedFrom
       ? {
           forkedFrom: {

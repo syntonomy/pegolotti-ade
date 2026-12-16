@@ -35,7 +35,7 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<
   Pick<Bot, 'sharedFrom' | 'templateId' | 'lookAround' | 'tidyUp' | 'firstRun'> &
-    Pick<Bot, 'pegolottiManagedRole'>
+    Pick<Bot, 'pegolottiManagedRole' | 'pegolottiConnectorReadAccess'>
 >
 
 type BotStore = Required<

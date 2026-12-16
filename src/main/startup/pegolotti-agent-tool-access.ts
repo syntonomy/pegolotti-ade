@@ -23,7 +23,8 @@ import {
   isGeneralPegolottiAssistant,
   isPegolottiDocumentAssistant,
   isPegolottiInvoicesAssistant,
-  isPegolottiPriceWatchAssistant
+  isPegolottiPriceWatchAssistant,
+  pegolottiSupplierAgentSupplierId
 } from '../../shared/bots/pegolotti-supplier-access'
 import { findPegolottiStocksAssistant } from '../../shared/bots/pegolotti-stocks-role'
 import { findPegolottiTreasuryAssistant } from '../../shared/bots/pegolotti-treasury-role'
@@ -42,6 +43,9 @@ type AgentToolScope =
 function supplierToolScope(bot: Bot, bots: readonly Bot[]): AgentToolScope | null {
   const canUseTools =
     bot.agent === 'codex' && isPegolottiAssistantPermissionMode(bot.permissionMode)
+  if (bot.pegolottiManagedRole === 'supplier-agent') {
+    return canUseTools && pegolottiSupplierAgentSupplierId(bot) ? 'all' : null
+  }
   if (bot.templateId === PEGOLOTTI_DISCOVERY_TEMPLATE || bot.pegolottiManagedRole === 'discovery') {
     return canUseTools && findPegolottiDiscoveryAssistant(bots)?.id === bot.id ? 'discovery' : null
   }

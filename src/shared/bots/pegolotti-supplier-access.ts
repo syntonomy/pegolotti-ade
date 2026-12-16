@@ -1,6 +1,6 @@
 import { isPegolottiAssistantPermissionMode } from './pegolotti-assistant-permissions'
 import type { Bot } from '../bot-types'
-import { isPegolottiLiveSupplierId } from '../pegolotti'
+import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../pegolotti'
 import {
   PEGOLOTTI_BASKET_PLANNING_TEMPLATE,
   PEGOLOTTI_INVOICES_TEMPLATE,
@@ -16,6 +16,24 @@ export function isGeneralPegolottiAssistant(bot: Bot): boolean {
   return (
     bot.pegolottiManagedRole === 'main-assistant' || bot.pegolottiManagedRole === 'custom-assistant'
   )
+}
+
+/** The one supplier a dedicated supplier agent speaks for. */
+export function pegolottiSupplierAgentSupplierId(bot: Bot): PegolottiLiveSupplierId | undefined {
+  if (bot.pegolottiManagedRole !== 'supplier-agent') {
+    return undefined
+  }
+  const granted = Object.entries(bot.pegolottiConnectorReadAccess ?? {})
+    .filter(([, enabled]) => enabled === true)
+    .map(([id]) => id)
+  return granted.length === 1 && isPegolottiLiveSupplierId(granted[0]) ? granted[0] : undefined
+}
+
+export function findPegolottiSupplierAgent(
+  bots: readonly Bot[],
+  supplierId: PegolottiLiveSupplierId
+): Bot | undefined {
+  return bots.find((bot) => pegolottiSupplierAgentSupplierId(bot) === supplierId && !bot.firstRun)
 }
 
 export function isPegolottiInvoicesAssistant(bot: Bot): boolean {
@@ -102,6 +120,10 @@ export function hasPegolottiSupplierReadAccess(bot: Bot, supplierId: unknown): b
 }
 
 export function canSetPegolottiSupplierReadAccess(bot: Bot, enabled: boolean): boolean {
+  // Its single supplier is its identity, not a grant the owner toggles.
+  if (bot.pegolottiManagedRole === 'supplier-agent') {
+    return false
+  }
   if (hasNativeSupplierReadAccess(bot)) {
     return enabled
   }

@@ -162,6 +162,39 @@ it('creates the same principal assistant for startup and the novice entry point'
   expect(canRead('connector-0123456789abcdef')).toBe(false)
 })
 
+it('gives each supplier one dedicated agent that reads that supplier alone', async () => {
+  fixtures.getPegolottiServiceForProfile.mockReturnValue({
+    liveSupplierIds: () => ['bullays', 'metro'],
+    supplierDirectory: () => [
+      { id: 'bullays', name: 'Bullay’s' },
+      { id: 'metro', name: 'METRO' }
+    ]
+  })
+  const [metro, again, bullays] = await Promise.all([
+    invoke('pegolotti:prepareSupplierAgent', 'metro'),
+    invoke('pegolotti:prepareSupplierAgent', 'metro'),
+    invoke('pegolotti:prepareSupplierAgent', 'bullays')
+  ])
+  expect(again.id).toBe(metro.id)
+  expect(bots.map(({ name }) => name)).toEqual(['METRO', 'Bullay’s'])
+  expect(metro).toMatchObject({ agent: 'codex', pegolottiManagedRole: 'supplier-agent' })
+
+  const gate = fixtures.registerLocalTool.mock.lastCall?.[0]
+  await gate.serve({}, {}, { botId: metro.id, folder })
+  expect(fixtures.serveSupplierTool.mock.lastCall?.[2]).toBe('all')
+  const canRead = fixtures.serveSupplierTool.mock.lastCall?.[4]
+  expect(canRead('metro')).toBe(true)
+  expect(canRead('bullays')).toBe(false)
+  await expect(
+    invoke('pegolotti:setSupplierAgentAccess', metro.id, true, 'bullays')
+  ).rejects.toThrow()
+  expect(canRead('bullays')).toBe(false)
+  expect(authorizePegolottiAgentTool(bullays.id, folder)?.tools).toBe('all')
+  await expect(invoke('pegolotti:prepareSupplierAgent', 'promocash')).rejects.toThrow(
+    'Ce fournisseur est indisponible'
+  )
+})
+
 it('opens the existing Produits assistant from Mon magasin and from delegation', async () => {
   const specialist = makeTestBot({
     id: 'produits-restaurant',

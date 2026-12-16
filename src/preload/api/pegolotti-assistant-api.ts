@@ -15,6 +15,8 @@ export type PegolottiAssistantApi = {
   prepareProductsAssistant(): Promise<Bot>
   preparePurchasingAssistant(): Promise<Bot>
   preparePriceWatchAssistant(): Promise<Bot>
+  prepareSupplierAgent(supplierId: PegolottiLiveSupplierId): Promise<Bot>
+  syncSupplierAgents(): Promise<Bot[]>
   createAssistant(args: { name: string; instructions: string }): Promise<Bot>
   prepareVariationAssistant(
     args:
