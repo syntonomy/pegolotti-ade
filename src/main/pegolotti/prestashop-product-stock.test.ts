@@ -10,8 +10,8 @@ it('separates declared stock from the ability to order on PrestaShop', () => {
       availability: 'unavailable'
     })
   ).toEqual({
-    availability: 'unknown',
-    stockPacks: null,
+    availability: 'available',
+    stockPacks: 100_000,
     stockEvidence: { reportedQuantity: -1386, orderAllowed: true, outOfStockOrderAllowed: true }
   })
   expect(

@@ -28,11 +28,11 @@ export function PegolottiBasketIssueSummary({
           <li>
             {t(
               'pegolotti.baskets.issueSummary.store',
-              '{{count}} items have a reference or pack size to settle in My store: use “Open in My store” under each item.',
+              '{{count}} items have a reference or pack size to settle: the action is under each item.',
               {
                 count: storeItems,
                 defaultValue_one:
-                  '{{count}} item has a reference or pack size to settle in My store: use “Open in My store” under it.'
+                  '{{count}} item has a reference or pack size to settle: the action is under it.'
               }
             )}
           </li>

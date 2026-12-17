@@ -22,7 +22,7 @@ import {
 import type { GptDispatchOffer } from './gpt-dispatch/engine'
 import { confirmedStorePackQuantity } from '../../shared/pegolotti-store-offer-packaging'
 import type { SupplierDispatchOffer } from './supplier-adapter'
-import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
+import { suggestedStorePackQuantity } from './restaurant-purchase-packaging'
 
 type Candidate =
   | { issue: PegolottiBasketIssue; unverified: boolean }
@@ -66,7 +66,7 @@ export function readBasketOfferCandidate({
   ): Candidate => {
     const offer = cause === 'pack-unknown' || cause === 'packaging-changed' ? link.offer : null
     const supplierText = [offer?.packaging, offer?.format].filter(Boolean).join(' · ')
-    const suggestedQuantity = offer && catalogueStorePackQuantity(offer, product.unit)
+    const suggestedQuantity = offer && suggestedStorePackQuantity(offer, product.unit)
     row.reason = message
     row.blocker = `${row.supplierName} · ${product.name} · ${message}`
     return {

@@ -142,7 +142,7 @@ export function PegolottiBasketIssueList({
                 </Badge>
                 {supplierName && <span className="font-medium">{supplierName} · </span>}
                 {issue.message}
-                <IssueReferences issues={grouped} />
+                {!packFix && <IssueReferences issues={grouped} />}
                 {packFix &&
                   grouped.map((entry) => (
                     <PegolottiBasketPackFix

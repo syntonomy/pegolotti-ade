@@ -186,7 +186,7 @@ it('tells a supplier without a reading today apart from a pack size still unknow
       kind: 'reference',
       cause: 'pack-unknown',
       supplierId: 'hfs',
-      message: 'Conditionnement inconnu : indiquez la quantité par colis dans Mon magasin.'
+      message: 'Conditionnement inconnu : indiquez la quantité par colis.'
     })
   ])
 })
