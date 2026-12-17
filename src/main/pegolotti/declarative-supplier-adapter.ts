@@ -44,6 +44,7 @@ import { createSupplierCheckout } from './supplier-portal-checkout'
 import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
 import { declarativeCatalogueProduct } from './declarative-supplier-catalogue-product'
 import { connectorProgramReadHolder } from './connector-program-read-cache'
+import { isSupplierCartAccountChecked } from './supplier-cart-account-check'
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -109,6 +110,9 @@ export function createDeclarativeSupplierAdapter(
     return key
   }
   const requireAccount = async (expected: string) => {
+    if (expected && isSupplierCartAccountChecked(id, expected)) {
+      return
+    }
     if (!expected || (await withSupplierPortalAccountCheck(expected, verifyAccount)) !== expected) {
       throw new SupplierLoginRequired('Le compte a changé sur le portail fournisseur.')
     }

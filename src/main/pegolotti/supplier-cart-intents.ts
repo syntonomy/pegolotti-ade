@@ -9,6 +9,7 @@ import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapt
 import type { PegolottiCartExpectation } from './supplier-cart-expectation'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { withSupplierCartFailure } from './supplier-cart-failure'
+import { withSupplierCartAccountCheck } from './supplier-cart-account-check'
 
 export type SupplierCartAuthorization = {
   adapter: SupplierAdapter['cart']
@@ -42,7 +43,10 @@ export function assertSupplierCartAdapter(isCurrent: boolean): void {
   }
 }
 
-export async function readSupplierCartEvidence(
+export const readSupplierCartEvidence: typeof readEvidence = (...input) =>
+  withSupplierCartAccountCheck(() => readEvidence(...input))
+
+async function readEvidence(
   supplierId: PegolottiLiveSupplierId,
   adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
   account: (supplier: SupplierAdapter) => Promise<string>,

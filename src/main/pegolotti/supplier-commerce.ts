@@ -17,6 +17,7 @@ import type {
   PegolottiCatalogueProduct,
   PegolottiCatalogueState
 } from '../../shared/pegolotti-catalogue'
+import { readSupplierCartAccount } from './supplier-cart-account-check'
 
 import type { PegolottiCatalogueLiveOffer } from '../../shared/pegolotti-catalogue-live-offer'
 import { checkSupplierCatalogueLiveOffer } from './supplier-catalogue-live-offer'
@@ -62,7 +63,7 @@ export class SupplierCommerce {
     this.carts = new SupplierCarts(
       products,
       adapter,
-      account,
+      (supplier, fresh) => readSupplierCartAccount(supplier.id, () => account(supplier), fresh),
       portalWaits && ((id) => portalWaits(id, false)),
       report,
       (id) => collectionRunning?.(id) === true
