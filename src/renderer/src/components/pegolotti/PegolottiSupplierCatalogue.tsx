@@ -258,7 +258,7 @@ export function CatalogueForSupplier({
                         showPromotionHistory={mode === 'history'}
                         readImage={api.catalogueProductImage}
                         canAdd={canAdd}
-                        {...cart.forProduct(product.id)}
+                        {...cart.forProduct(product.id, product.name)}
                         onOpen={(trigger) => {
                           productTrigger.current = trigger
                           setSelection(product.id)
@@ -368,7 +368,7 @@ export function CatalogueForSupplier({
             )
           }
           canAdd={canAdd}
-          {...cart.forProduct(selectedProduct.id)}
+          {...cart.forProduct(selectedProduct.id, selectedProduct.name)}
           onClose={() => setSelection(null)}
           onCloseAutoFocus={(event) => {
             const trigger = productTrigger.current
