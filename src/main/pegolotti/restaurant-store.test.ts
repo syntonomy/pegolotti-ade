@@ -332,7 +332,7 @@ it('removes only the refused article and supplier reference from automatic alter
   }
 })
 
-it('preserves confirmed relationships and requires a new pack quantity after a catalogue change', () => {
+it('preserves confirmed relationships and follows the pack quantity the catalogue states after a change', () => {
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-restaurant-store-'))
   try {
     const suppliers = [
@@ -389,20 +389,18 @@ it('preserves confirmed relationships and requires a new pack quantity after a c
         expect.objectContaining({
           supplierId: 'bullays',
           kind: 'exact',
-          packagingChanged: true,
-          quantityPerPack: null
+          packagingChanged: false,
+          quantityPerPack: 6
         }),
         expect.objectContaining({
           supplierId: 'halal-food-service',
           kind: 'alternative',
-          quantityPerPack: null
+          quantityPerPack: 10
         })
       ])
     )
     const verified = restarted.linkOffer({ ...input, quantityPerPack: 6 })
-    expect(verified.history).toEqual([
-      expect.objectContaining({ id: first.id, quantityPerPack: 3 })
-    ])
+    expect(verified.history).toEqual([])
     const confirmed = verified.offers.find((link) => link.supplierId === 'bullays')!
     expect(confirmed).toMatchObject({ packagingChanged: false, quantityPerPack: 6 })
 
@@ -419,7 +417,7 @@ it('preserves confirmed relationships and requires a new pack quantity after a c
       attributes: [{ name: 'Contenance', value: '500 ml' }]
     })
     expect(restarted.product(cream.id)?.offers).toContainEqual(
-      expect.objectContaining({ id: confirmed.id, packagingChanged: true, quantityPerPack: null })
+      expect.objectContaining({ id: confirmed.id, packagingChanged: false, quantityPerPack: 6 })
     )
 
     saveCatalogue('bullays', { id: 'new', name: 'Produit sans rapport' })
@@ -427,13 +425,13 @@ it('preserves confirmed relationships and requires a new pack quantity after a c
       expect.objectContaining({
         id: confirmed.id,
         offer: null,
-        offerWhenLinked: expect.objectContaining({ name: 'Crème entière', packaging: '6 × 1 L' })
+        offerWhenLinked: expect.objectContaining({ name: 'Crème entière', packaging: '6 × 500 ml' })
       })
     )
     expect(
       restarted.withdrawLink(cream.id, confirmed.id).offers.map((link) => link.supplierId)
     ).toEqual(['halal-food-service'])
-    expect(restarted.product(cream.id)?.history).toHaveLength(2)
+    expect(restarted.product(cream.id)?.history).toHaveLength(1)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

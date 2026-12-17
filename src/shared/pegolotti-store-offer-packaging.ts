@@ -35,7 +35,7 @@ export function confirmedStorePackQuantity(
     !product.measurements?.some(({ status }) => status === 'conflict') &&
     !product.qualityIssues?.some(({ code }) => code === 'pack-quantity-conflict') &&
     !link.packagingChanged &&
-    isSameStoreOfferPackaging(product, link.offerWhenLinked) &&
+    isSameStoreOfferPackaging(product, link.offer) &&
     quantityPerPack !== null &&
     Number.isFinite(quantityPerPack) &&
     quantityPerPack > 0

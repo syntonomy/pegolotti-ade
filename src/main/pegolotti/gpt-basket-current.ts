@@ -149,6 +149,8 @@ export async function planPegolottiBasketFromCurrentEvidence(
     let unverifiedOffers = false
     let deadline = 0
     let lockedOffer: string | undefined
+    // Nothing sells below a whole pack: a need may be exceeded up to the pack that covers it.
+    let wholePacks = 0
     for (const link of links) {
       const label = supplierName(link.supplierId)
       const key = basketReferenceKey(link.supplierId, link.supplierProductId)
@@ -174,6 +176,10 @@ export async function planPegolottiBasketFromCurrentEvidence(
         continue
       }
       const { offer, fact, packQuantity, quantityRule } = candidate
+      wholePacks = Math.max(
+        wholePacks,
+        Math.ceil(need.quantity / packQuantity - 1e-9) * packQuantity - need.quantity
+      )
       if (quantityRule) {
         quantityRules.set(offerId, quantityRule)
       }
@@ -226,7 +232,7 @@ export async function planPegolottiBasketFromCurrentEvidence(
       demand: need.quantity,
       deadline,
       substitution: need.acceptAlternatives ? 'allowed' : 'forbidden',
-      maxSurplus: need.maximumQuantity - need.quantity,
+      maxSurplus: Math.max(need.maximumQuantity - need.quantity, wholePacks),
       ...(lockedOffer && { lockedOffer })
     })
     products.push(product)
