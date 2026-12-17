@@ -21,6 +21,7 @@ import {
 } from './supplier-cart-expectation'
 import { withSupplierCartFailure } from './supplier-cart-failure'
 import { SupplierCartRefusedError } from './supplier-cart-refusal'
+import { endSupplierCartOperationPages } from './supplier-cart-operation-reads'
 
 export async function readSupplierCartChangeEvidence(
   profileId: string,
@@ -64,6 +65,8 @@ export async function writeSupplierCartChange(
       Partial<Pick<SupplierCatalogueProducts, 'recordQuantityObservation'>>
     adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter
     account: (supplier: SupplierAdapter) => Promise<string>
+    // The cart this operation has just read; the adapter reads it again before it writes.
+    before?: PegolottiSupplierCart
     report?: PegolottiLogReporter
   },
   expected?: PegolottiCartExpectation,
@@ -80,12 +83,9 @@ export async function writeSupplierCartChange(
   const account = await source.account(supplier)
   const current = () => assertSupplierCartAdapter(source.adapter(supplierId) === supplier)
   current()
-  const before = await withSupplierCartFailure(
-    supplierId,
-    source.report,
-    () => cart.read(account),
-    current
-  )
+  const before =
+    source.before ??
+    (await withSupplierCartFailure(supplierId, source.report, () => cart.read(account), current))
   await assertSupplierCartChangeQuantity(before, change, readProduct)
   current()
   if (authorization) {
@@ -103,20 +103,22 @@ export async function writeSupplierCartChange(
   if (!authorization) {
     await beforeWrite?.()
   }
-  const authorizeWrite =
-    authorization &&
-    (async () => {
-      current()
-      const latest =
-        'productId' in change ? await source.products.product(supplierId, change.productId) : null
-      if (
-        latest?.availability === 'unavailable' ||
-        pegolottiCartProductIdentity(latest) !== authorization.productIdentity
-      ) {
-        throw new Error('La référence ou le conditionnement a changé. Relis le catalogue.')
-      }
-      await beforeWrite?.()
-    })
+  const authorizeWrite = async () => {
+    current()
+    endSupplierCartOperationPages()
+    if (!authorization) {
+      return
+    }
+    const latest =
+      'productId' in change ? await source.products.product(supplierId, change.productId) : null
+    if (
+      latest?.availability === 'unavailable' ||
+      pegolottiCartProductIdentity(latest) !== authorization.productIdentity
+    ) {
+      throw new Error('La référence ou le conditionnement a changé. Relis le catalogue.')
+    }
+    await beforeWrite?.()
+  }
   const productId =
     'productId' in change
       ? change.productId

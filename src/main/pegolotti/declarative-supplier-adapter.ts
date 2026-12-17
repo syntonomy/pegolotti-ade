@@ -44,6 +44,7 @@ import { createSupplierCheckout } from './supplier-portal-checkout'
 import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
 import { declarativeCatalogueProduct } from './declarative-supplier-catalogue-product'
 import { connectorProgramReadHolder } from './connector-program-read-cache'
+import { isCartAccountChecked, readCartOperationPage } from './supplier-cart-operation-reads'
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -109,41 +110,45 @@ export function createDeclarativeSupplierAdapter(
     return key
   }
   const requireAccount = async (expected: string) => {
-    if (!expected || (await withSupplierPortalAccountCheck(expected, verifyAccount)) !== expected) {
+    if (
+      !isCartAccountChecked(id, expected) &&
+      (!expected || (await withSupplierPortalAccountCheck(expected, verifyAccount)) !== expected)
+    ) {
       throw new SupplierLoginRequired('Le compte a changé sur le portail fournisseur.')
     }
   }
   const orderConditions = createSupplierOrderConditionReader(manifest, transport, requireAccount)
   const prestaCart = manifest.prestashopCart
     ? createPrestaShopCart(id, origin, requireDeclarativeSupplierRoute(manifest, 'cart'), {
-        read: async (path, accountKey) => {
-          await requireAccount(accountKey)
-          const response = await transport.read(path)
-          requireSupplierResponse(response, new URL(manifest.loginPath, origin))
-          const expected = prestaShopCartReadUrl(
-            path,
-            origin,
-            requireDeclarativeSupplierRoute(manifest, 'cart')
-          )
-            ? prestaShopCartReadUrl(
-                response.url,
-                origin,
-                requireDeclarativeSupplierRoute(manifest, 'cart')
-              ) !== null
-            : response.url === new URL(path, origin).href
-          if (!expected || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
-            throw new SupplierPortalContractError(
-              'Le document PrestaShop attendu est indisponible.'
+        read: (path, accountKey) =>
+          readCartOperationPage(path, async () => {
+            await requireAccount(accountKey)
+            const response = await transport.read(path)
+            requireSupplierResponse(response, new URL(manifest.loginPath, origin))
+            const expected = prestaShopCartReadUrl(
+              path,
+              origin,
+              requireDeclarativeSupplierRoute(manifest, 'cart')
             )
-          }
-          const document = parseConnectorHtml(await response.text())
-          await requireAccount(accountKey)
-          return document
-        },
+              ? prestaShopCartReadUrl(
+                  response.url,
+                  origin,
+                  requireDeclarativeSupplierRoute(manifest, 'cart')
+                ) !== null
+              : response.url === new URL(path, origin).href
+            if (!expected || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
+              throw new SupplierPortalContractError(
+                'Le document PrestaShop attendu est indisponible.'
+              )
+            }
+            const document = parseConnectorHtml(await response.text())
+            await requireAccount(accountKey)
+            return document
+          }),
         post: transport.postCart?.bind(transport)
       })
     : undefined
-  const readProtocolCart = async (accountKey: string): Promise<PegolottiSupplierCart> => {
+  const readPortalCart = async (accountKey: string): Promise<PegolottiSupplierCart> => {
     if (prestaCart && !manifest.programs?.cart) {
       return prestaCart.read(accountKey)
     }
@@ -161,6 +166,8 @@ export function createDeclarativeSupplierAdapter(
     }
     return { ...cart, supplierId: id }
   }
+  const readProtocolCart = (accountKey: string) =>
+    readCartOperationPage(`cart:${accountKey}`, () => readPortalCart(accountKey))
   captureProtocolCart?.(
     prestaCart ?? createDeclarativeSupplierCart(manifest, transport, readProtocolCart)
   )

@@ -38,7 +38,6 @@ import {
   assertSupplierCartScope,
   readSupplierCartEvidence,
   SupplierCartIntents,
-  type SupplierCartAuthorization,
   type SupplierCartEvidence,
   type SupplierCartScopePin
 } from './supplier-cart-intents'
@@ -164,11 +163,18 @@ export class SupplierCarts {
       }
 
       assertSupplierCartAdapter(this.adapter(supplierId) === supplier)
-      const result = await this.writeCartChange(supplierId, change, expected, assertActiveProfile, {
-        adapter: supplier.cart,
-        accountProof: evidence.accountProof,
-        productIdentity: change.kind === 'add' ? pegolottiCartProductIdentity(product) : null
-      })
+      const result = await writeSupplierCartChange(
+        supplierId,
+        change,
+        this.writeSource(cart),
+        expected,
+        assertActiveProfile,
+        {
+          adapter: supplier.cart,
+          accountProof: evidence.accountProof,
+          productIdentity: change.kind === 'add' ? pegolottiCartProductIdentity(product) : null
+        }
+      )
       assertActiveProfile()
       assertSupplierCartAdapter(this.adapter(supplierId) === supplier)
       if (
@@ -278,9 +284,10 @@ export class SupplierCarts {
     }
     assertSupplierCartAdapter(this.adapter(intent.supplierId) === supplier)
     return this.withCartWrite(intent.supplierId, () =>
-      this.writeCartChange(
+      writeSupplierCartChange(
         intent.supplierId,
         intent.change,
+        this.writeSource(),
         intent.expected,
         beforeWrite,
         authorization
@@ -294,25 +301,13 @@ export class SupplierCarts {
     )
   }
 
-  private writeCartChange(
-    supplierId: PegolottiLiveSupplierId,
-    change: PegolottiCartChange,
-    expected?: PegolottiCartExpectation,
-    beforeWrite?: () => void | Promise<void>,
-    authorization?: SupplierCartAuthorization
-  ): Promise<PegolottiSupplierCart> {
-    return writeSupplierCartChange(
-      supplierId,
-      change,
-      {
-        products: this.products,
-        adapter: this.adapter,
-        account: this.account,
-        report: this.report
-      },
-      expected,
-      beforeWrite,
-      authorization
-    )
+  private writeSource(before?: PegolottiSupplierCart) {
+    return {
+      products: this.products,
+      adapter: this.adapter,
+      account: this.account,
+      before,
+      report: this.report
+    }
   }
 }
