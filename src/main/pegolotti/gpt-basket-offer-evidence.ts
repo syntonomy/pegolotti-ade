@@ -83,7 +83,7 @@ export function readCurrentDispatchOffer(
     availableDay === 0 &&
     fact.deliveryOn === null &&
     fact.validThrough === null &&
-    fact.fulfillment == null &&
+    (fact.fulfillment == null || fact.catalogueReading === true) &&
     !fact.datedDeliveryPrice
   const deliveryDay = currentPriceOnly ? 0 : businessDay(asOf, fact.deliveryOn, 'exact')
   const datedDeliveryDay =
