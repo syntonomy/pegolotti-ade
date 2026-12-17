@@ -20,6 +20,7 @@ beforeEach(() =>
 )
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   useAppStore.setState(previousState, true)
 })
 
