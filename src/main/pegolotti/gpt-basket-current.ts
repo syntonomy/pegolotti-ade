@@ -96,6 +96,7 @@ export async function planPegolottiBasketFromCurrentEvidence(
   const items: GptDispatchData['scenario']['items'] = []
   const products: PegolottiStoreProduct[] = []
   const needProducts: Parameters<typeof projectStoreLinksV6>[1]['needProducts'] = []
+  const covered: PegolottiBasketInput['needs'][number][] = []
   const references: Parameters<typeof projectStoreLinksV6>[1]['references'] = []
   const blockers: string[] = []
   let hasUnverifiedOffers = false
@@ -149,6 +150,8 @@ export async function planPegolottiBasketFromCurrentEvidence(
     let unverifiedOffers = false
     let deadline = 0
     let lockedOffer: string | undefined
+    // Nothing sells below a whole pack: a need may be exceeded up to the pack that covers it.
+    let wholePacks = 0
     for (const link of links) {
       const label = supplierName(link.supplierId)
       const key = basketReferenceKey(link.supplierId, link.supplierProductId)
@@ -174,6 +177,10 @@ export async function planPegolottiBasketFromCurrentEvidence(
         continue
       }
       const { offer, fact, packQuantity, quantityRule } = candidate
+      wholePacks = Math.max(
+        wholePacks,
+        Math.ceil(need.quantity / packQuantity - 1e-9) * packQuantity - need.quantity
+      )
       if (quantityRule) {
         quantityRules.set(offerId, quantityRule)
       }
@@ -226,8 +233,12 @@ export async function planPegolottiBasketFromCurrentEvidence(
       demand: need.quantity,
       deadline,
       substitution: need.acceptAlternatives ? 'allowed' : 'forbidden',
-      maxSurplus: need.maximumQuantity - need.quantity,
+      maxSurplus: Math.max(need.maximumQuantity - need.quantity, wholePacks),
       ...(lockedOffer && { lockedOffer })
+    })
+    covered.push({
+      ...need,
+      maximumQuantity: Math.max(need.maximumQuantity, need.quantity + wholePacks)
     })
     products.push(product)
     needProducts.push({ needId: product.id, productId: product.id })
@@ -260,11 +271,11 @@ export async function planPegolottiBasketFromCurrentEvidence(
 
   const snapshot = {
     data: evidence.data,
-    settings: applyGptBasketQuantityLimits(evidence.settings, input.needs),
+    settings: applyGptBasketQuantityLimits(evidence.settings, covered),
     search
   }
   const result = runGptDispatch(snapshot)
-  const exceeded = basketNeedsOverMaximum(input.needs, result.selected?.lines ?? [])
+  const exceeded = basketNeedsOverMaximum(covered, result.selected?.lines ?? [])
   if (exceeded.length) {
     const message = 'Le nombre de colis dépasse la quantité maximale de la préparation.'
     for (const productId of exceeded) {

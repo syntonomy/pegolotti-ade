@@ -18,7 +18,10 @@ import { isSameStoreOfferPackaging } from '../../shared/pegolotti-store-offer-pa
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { foldCatalogueText } from './supplier-catalogue'
 import { isSupplierMerchandiseLine } from './supplier-purchase-line'
-import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
+import {
+  catalogueStorePackQuantity,
+  statedStorePackQuantity
+} from './restaurant-purchase-packaging'
 
 export function readProductRow(row: SqliteRow): PegolottiStoreProduct {
   return {
@@ -193,10 +196,14 @@ export function readStoreOfferLink(
     typeof row.quantityPerPack === 'number' &&
     currentQuantity !== null &&
     Math.abs(row.quantityPerPack - currentQuantity) > 0.000001
-  const packagingChanged =
+  const supplierChanged =
     row.endedAt === null &&
     offer !== null &&
     (!isSameStoreOfferPackaging(offer, offerWhenLinked) || conflictingPurchaseQuantity)
+  // The pack size is the supplier's: what its catalogue states now stands without being confirmed.
+  const stated =
+    offer && unit && !conflictingPurchaseQuantity ? statedStorePackQuantity(offer, unit) : null
+  const packagingChanged = supplierChanged && stated === null
   const relationship = PEGOLOTTI_PROPOSAL_KINDS.find((kind) => kind === row.relationship)
   return {
     id: String(row.id),
@@ -206,7 +213,7 @@ export function readStoreOfferLink(
     ...(relationship && { relationship }),
     ...(typeof row.usageComment === 'string' && { usageComment: row.usageComment }),
     quantityPerPack:
-      !packagingChanged && typeof row.quantityPerPack === 'number' ? row.quantityPerPack : null,
+      !supplierChanged && typeof row.quantityPerPack === 'number' ? row.quantityPerPack : stated,
     linkedAt: String(row.linkedAt),
     endedAt: typeof row.endedAt === 'string' ? row.endedAt : null,
     provenance: storeOfferProvenance(row.provenance),

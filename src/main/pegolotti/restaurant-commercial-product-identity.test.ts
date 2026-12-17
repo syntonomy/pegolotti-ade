@@ -114,9 +114,9 @@ it('groups a branded recipe across can presentations and distinct trade codes, w
         ])
         .sort()
     ).toEqual([
-      ['bullays', 'slim', null],
-      ['metro', 'bte', null],
-      ['metro', 'ue', null]
+      ['bullays', 'slim', 7.92],
+      ['metro', 'bte', 7.92],
+      ['metro', 'ue', 7.92]
     ])
     expect(
       db

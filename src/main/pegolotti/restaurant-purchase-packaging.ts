@@ -62,6 +62,18 @@ export function suggestedStorePackQuantity(
     : title.amount
 }
 
+/** The pack size a listing states on its own: a title of several pieces needs its sale unit known. */
+export function statedStorePackQuantity(
+  offer: PegolottiCatalogueProduct,
+  unit: PegolottiStoreUnit
+): number | null {
+  const pieces = purchasePackSize(packagingEvidence(offer.name)).pieces
+  const saleUnitKnown = Boolean(offer.unit?.trim()) || offer.priceBasis != null
+  return pieces === 1 || saleUnitKnown
+    ? suggestedStorePackQuantity(offer, unit)
+    : catalogueStorePackQuantity(offer, unit)
+}
+
 export function restaurantPurchasePacks(
   line: PegolottiOrderLine,
   offer: PegolottiCatalogueProduct | null
