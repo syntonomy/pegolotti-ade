@@ -71,6 +71,7 @@ export function readCartOperationPage<T>(path: string, read: () => Promise<T>): 
   if (!pages) {
     return read()
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one path has one reader, which stored this page.
   const known = pages.get(path) as Promise<T> | undefined
   if (known) {
     return known
