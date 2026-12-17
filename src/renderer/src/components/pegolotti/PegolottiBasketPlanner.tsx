@@ -179,13 +179,6 @@ function BasketForm({
     }
   }
 
-  async function submit(event: FormEvent): Promise<void> {
-    event.preventDefault()
-    if (!working && proposal !== 'review') {
-      await calculate()
-    }
-  }
-
   async function calculate(): Promise<void> {
     setBusy(true)
     setFailed(false)
@@ -211,6 +204,13 @@ function BasketForm({
         setBusy(false)
       }
     )
+  }
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault()
+    if (!working && proposal !== 'review') {
+      await calculate()
+    }
   }
 
   // What blocks a saved preparation shows as soon as it opens, without being asked for.

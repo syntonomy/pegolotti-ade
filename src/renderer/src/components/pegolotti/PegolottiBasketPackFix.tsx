@@ -100,7 +100,7 @@ export function PegolottiBasketPackFix({
           inputMode="decimal"
           value={value}
           disabled={saving}
-          className="w-24 tabular-nums"
+          className="w-24"
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
