@@ -57,9 +57,10 @@ export function PegolottiBasketPackFix({
               candidate.supplierProductId === supplierProductId
           )
           if (!link) {
-            throw new Error(
+            setError(
               t('pegolotti.baskets.packFix.gone', 'This reference is no longer linked to the item.')
             )
+            return
           }
           await store.linkOffer({
             productId,
