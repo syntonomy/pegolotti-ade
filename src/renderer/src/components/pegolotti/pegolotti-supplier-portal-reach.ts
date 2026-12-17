@@ -1,7 +1,3 @@
-import type { PegolottiSupplierCart } from '../../../../shared/pegolotti-catalogue'
-
-// The cart last confirmed by each portal, so a screen shows it at once and refreshes it behind.
-export const lastCarts = new Map<string, PegolottiSupplierCart>()
 const portalAttempts = 3
 const retryDelayMs = 1500
 

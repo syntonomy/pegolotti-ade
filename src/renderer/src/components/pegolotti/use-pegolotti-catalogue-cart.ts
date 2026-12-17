@@ -11,7 +11,12 @@ import type {
 } from '../../../../shared/pegolotti-catalogue'
 import { translate } from '@/i18n/i18n'
 import { usePegolottiSupplierConnection } from './use-pegolotti-supplier-connection'
-import { lastCarts, portalReason, reachPortal } from './pegolotti-supplier-portal-reach'
+import { portalReason, reachPortal } from './pegolotti-supplier-portal-reach'
+import {
+  forgetLastSupplierCart,
+  keepLastSupplierCart,
+  lastSupplierCart
+} from './pegolotti-last-supplier-cart'
 import {
   followAddedCartLines,
   showWantedCartQuantities,
@@ -51,11 +56,12 @@ export function usePegolottiCatalogueCart(
   const mounted = useMountedRef()
   const profileSwitching = useAppStore((state) => state.orcaProfileSwitching)
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
-  const cacheKey = `${profileId}:${supplier}:${connection.connectionRevision}`
+  const cacheKey = `${profileId}:${supplier}`
+  const { status: signedOut, connectionRevision: revision } = connection
   const sendWanted = useRef<() => void>(() => {})
   const keep = useCallback(
     (next: PegolottiSupplierCart) => {
-      lastCarts.set(cacheKey, next)
+      keepLastSupplierCart(cacheKey, next)
       snapshot.current = next
       setCart(next)
     },
@@ -206,7 +212,11 @@ export function usePegolottiCatalogueCart(
     generation.current += 1
     connectionActive.current = enabled && !profileSwitching
     busy.current = false
-    snapshot.current = (enabled && lastCarts.get(cacheKey)) || null
+    // A cart kept for an account that is no longer signed in must not come back.
+    if (available && (signedOut === 'needs_login' || signedOut === 'awaiting_login')) {
+      forgetLastSupplierCart(cacheKey)
+    }
+    snapshot.current = (enabled && lastSupplierCart(cacheKey)) || null
     setCart(snapshot.current)
     setError(null)
     setPending(false)
@@ -221,7 +231,7 @@ export function usePegolottiCatalogueCart(
       generation.current += 1
       connectionActive.current = false
     }
-  }, [enabled, cacheKey, profileSwitching, run])
+  }, [enabled, available, signedOut, revision, cacheKey, profileSwitching, run])
 
   const shown = useMemo(() => cart && showWantedCartQuantities(cart, wants), [cart, wants])
   const linesByProduct = useMemo(() => {
