@@ -12,6 +12,8 @@ import type {
 } from '../../../../shared/pegolotti-basket'
 import { useTranslate } from '@/i18n/use-translate'
 import { groupBasketIssues } from './basket-issue-groups'
+import type { PegolottiStoreUnit } from '../../../../shared/pegolotti-restaurant-store'
+import { PegolottiBasketPackFix } from './PegolottiBasketPackFix'
 
 type Issue = NonNullable<PegolottiBasketEngine['issues']>[number]
 
@@ -96,10 +98,14 @@ function IssueReferences({ issues }: { issues: readonly Issue[] }) {
 
 export function PegolottiBasketIssueList({
   issues,
-  profileId
+  profileId,
+  unit,
+  onFixed
 }: {
   issues: readonly Issue[]
   profileId?: string
+  unit?: PegolottiStoreUnit
+  onFixed?: () => void
 }) {
   const t = useTranslate()
   if (!issues.length) {
@@ -116,7 +122,8 @@ export function PegolottiBasketIssueList({
           return null
         }
         const connectorLimit = issue.connectorLimit === true
-        const action = !connectorLimit && profileId && issueAction(issue, profileId, t)
+        const packFix = unit && onFixed && issue.packaging && !connectorLimit
+        const action = !packFix && !connectorLimit && profileId && issueAction(issue, profileId, t)
         return (
           <li key={key} className="flex flex-wrap items-start gap-x-2 gap-y-1">
             <span className="flex min-w-0 flex-1 items-start gap-2">
@@ -136,6 +143,15 @@ export function PegolottiBasketIssueList({
                 {supplierName && <span className="font-medium">{supplierName} · </span>}
                 {issue.message}
                 <IssueReferences issues={grouped} />
+                {packFix &&
+                  grouped.map((entry) => (
+                    <PegolottiBasketPackFix
+                      key={entry.supplierProductId}
+                      issue={entry}
+                      unit={unit}
+                      onFixed={onFixed}
+                    />
+                  ))}
                 {connectorLimit && (
                   <span className="block text-xs text-muted-foreground">
                     {t(

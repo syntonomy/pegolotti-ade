@@ -19,7 +19,8 @@ export function PegolottiBasketNeeds({
   listProducts,
   onSelect,
   onUpdate,
-  onRemove
+  onRemove,
+  onFixed
 }: {
   needs: readonly BasketNeedDraft[]
   products: readonly PegolottiStoreProduct[]
@@ -31,6 +32,7 @@ export function PegolottiBasketNeeds({
   onSelect: (product: PegolottiStoreProduct, quantity?: number) => void
   onUpdate: (productId: string, patch: Partial<BasketNeedDraft>) => void
   onRemove: (productId: string) => void
+  onFixed?: () => void
 }) {
   const t = useTranslate()
   return (
@@ -70,6 +72,8 @@ export function PegolottiBasketNeeds({
                 <PegolottiBasketIssueList
                   issues={basketIssuesForProduct(result, need.productId)}
                   profileId={profileId}
+                  unit={products.find(({ id }) => id === need.productId)?.unit}
+                  onFixed={onFixed}
                 />
               }
               editingDisabled={Boolean(

@@ -26324,6 +26324,13 @@
       },
       "priceToRecheck": "Prix du relevé du jour, à recontrôler dans le panier du fournisseur",
       "vatToConfirm": "Prix HT · taux de TVA à confirmer",
+      "packFix": {
+        "supplier": "Conditionnement fournisseur ·",
+        "label": "Quantité par colis",
+        "confirm": "Confirmer",
+        "failed": "Le conditionnement n’a pas pu être enregistré.",
+        "gone": "Cette référence n’est plus liée à l’article."
+      },
       "issueAction": {
         "refreshCatalogue": "Actualiser le catalogue",
         "openItem": "Ouvrir dans Mon magasin",

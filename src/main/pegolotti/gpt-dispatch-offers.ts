@@ -190,9 +190,16 @@ export function sameDayCatalogueDispatchOffer(
     product.availability ?? 'unknown',
     counted ? reported : null
   )
-  const available = stock.availability === 'available'
+  // A portal that takes orders without stock sells the listing; its cart settles the delivery.
+  const backorder =
+    evidence?.orderAllowed === true &&
+    evidence.outOfStockOrderAllowed === true &&
+    product.availability !== 'unavailable' &&
+    evidence.reportedQuantity != null &&
+    evidence.reportedQuantity <= 0
+  const available = stock.availability === 'available' || backorder
   return {
-    product,
+    product: backorder ? { ...product, availability: 'available' } : product,
     vatRate: product.vatRate ?? null,
     // A listing that only says "available" bounds nothing; the supplier's cart checks the stock.
     stockPacks:

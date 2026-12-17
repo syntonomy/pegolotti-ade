@@ -31396,6 +31396,13 @@
       },
       "priceToRecheck": "Price from today's catalogue reading, to recheck in the supplier's cart",
       "vatToConfirm": "Price excl. VAT · VAT rate to confirm",
+      "packFix": {
+        "supplier": "Supplier packaging ·",
+        "label": "Quantity per pack",
+        "confirm": "Confirm",
+        "failed": "The pack size could not be saved.",
+        "gone": "This reference is no longer linked to the item."
+      },
       "issueAction": {
         "refreshCatalogue": "Refresh the catalogue",
         "openItem": "Open in My store",

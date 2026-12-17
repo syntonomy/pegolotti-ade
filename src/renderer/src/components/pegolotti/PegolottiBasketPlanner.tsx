@@ -1,6 +1,6 @@
 import { PegolottiBasketNeeds } from './PegolottiBasketNeeds'
 import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import type {
   PegolottiBasketInput,
@@ -181,9 +181,12 @@ function BasketForm({
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault()
-    if (working || proposal === 'review') {
-      return
+    if (!working && proposal !== 'review') {
+      await calculate()
     }
+  }
+
+  async function calculate(): Promise<void> {
     setBusy(true)
     setFailed(false)
     setReceipt(undefined)
@@ -209,6 +212,17 @@ function BasketForm({
       }
     )
   }
+
+  // What blocks a saved preparation shows as soon as it opens, without being asked for.
+  const diagnosed = useRef('')
+  useEffect(() => {
+    const key = `${revision}:${reload}`
+    const idle = ready && !failed && !result && !dirty && !receipt && !draftChange && !working
+    if (idle && needs.length > 0 && diagnosed.current !== key) {
+      diagnosed.current = key
+      void calculate()
+    }
+  })
 
   const quote = result && 'suppliers' in result ? result : null
   const projection = result?.treasuryProjection
@@ -305,6 +319,7 @@ function BasketForm({
                     )
                     edit()
                   }}
+                  onFixed={() => void calculate()}
                 />
                 <section aria-labelledby="pegolotti-basket-dispatch" className="min-w-0 space-y-3">
                   <PegolottiBasketPriceSource
