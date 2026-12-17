@@ -6,6 +6,7 @@ import type { PegolottiStoreProduct } from '../../../../shared/pegolotti-restaur
 import { PegolottiBasketNeedPicker } from './PegolottiBasketNeedPicker'
 import { PegolottiBasketNeedRow, type BasketNeedDraft } from './PegolottiBasketNeedRow'
 import { PegolottiBasketIssueList, basketIssuesForProduct } from './PegolottiBasketIssues'
+import { PegolottiBasketPackOrderFix } from './PegolottiBasketPackOrderFix'
 import { PegolottiBasketHabitualNeeds } from './PegolottiBasketHabitualNeeds'
 import { PEGOLOTTI_BASKET_MAX_NEEDS } from '../../../../shared/pegolotti-basket-draft-edit'
 
@@ -20,7 +21,8 @@ export function PegolottiBasketNeeds({
   onSelect,
   onUpdate,
   onRemove,
-  onFixed
+  onFixed,
+  onResize
 }: {
   needs: readonly BasketNeedDraft[]
   products: readonly PegolottiStoreProduct[]
@@ -33,6 +35,7 @@ export function PegolottiBasketNeeds({
   onUpdate: (productId: string, patch: Partial<BasketNeedDraft>) => void
   onRemove: (productId: string) => void
   onFixed?: (productId: string, supplierProductId: string) => void
+  onResize?: (productId: string, quantity: number) => void
 }) {
   const t = useTranslate()
   return (
@@ -63,27 +66,42 @@ export function PegolottiBasketNeeds({
       )}
       {needs.length ? (
         <ul className="divide-y divide-border">
-          {needs.map((need) => (
-            <PegolottiBasketNeedRow
-              key={need.productId}
-              product={products.find(({ id }) => id === need.productId)}
-              need={need}
-              issue={
-                <PegolottiBasketIssueList
-                  issues={basketIssuesForProduct(result, need.productId)}
-                  profileId={profileId}
-                  unit={products.find(({ id }) => id === need.productId)?.unit}
-                  onFixed={onFixed}
-                />
-              }
-              editingDisabled={Boolean(
-                referenceSelection && referenceSelection.productId !== need.productId
-              )}
-              reviewingReference={Boolean(referenceSelection)}
-              onUpdate={(patch) => onUpdate(need.productId, patch)}
-              onRemove={() => onRemove(need.productId)}
-            />
-          ))}
+          {needs.map((need) => {
+            const product = products.find(({ id }) => id === need.productId)
+            const issues = basketIssuesForProduct(result, need.productId)
+            const uncovered =
+              result && !('suppliers' in result) && result.productIds.includes(need.productId)
+            return (
+              <PegolottiBasketNeedRow
+                key={need.productId}
+                product={product}
+                need={need}
+                issue={
+                  issues.length || !uncovered || !product ? (
+                    <PegolottiBasketIssueList
+                      issues={issues}
+                      profileId={profileId}
+                      unit={product?.unit}
+                      onFixed={onFixed}
+                    />
+                  ) : (
+                    <PegolottiBasketPackOrderFix
+                      product={product}
+                      quantity={Number(need.quantity)}
+                      maximum={Number(need.maximum)}
+                      onResize={(quantity) => onResize?.(need.productId, quantity)}
+                    />
+                  )
+                }
+                editingDisabled={Boolean(
+                  referenceSelection && referenceSelection.productId !== need.productId
+                )}
+                reviewingReference={Boolean(referenceSelection)}
+                onUpdate={(patch) => onUpdate(need.productId, patch)}
+                onRemove={() => onRemove(need.productId)}
+              />
+            )
+          })}
         </ul>
       ) : (
         <p className="p-4 text-sm text-muted-foreground">

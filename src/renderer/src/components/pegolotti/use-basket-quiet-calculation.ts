@@ -60,12 +60,16 @@ export function useBasketQuietCalculation(
 }
 
 /** What blocks a saved preparation shows as soon as it opens, without being asked for. */
-export function useBasketDiagnosisOnOpen(key: string, idle: boolean, calculate: () => void): void {
+export function useBasketDiagnosisOnOpen(
+  key: string,
+  idle: boolean,
+  calculate: () => Promise<void>
+): void {
   const diagnosed = useRef('')
   useEffect(() => {
     if (idle && diagnosed.current !== key) {
       diagnosed.current = key
-      calculate()
+      void calculate()
     }
   })
 }

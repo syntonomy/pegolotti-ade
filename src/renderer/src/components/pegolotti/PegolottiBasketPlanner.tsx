@@ -90,6 +90,7 @@ function BasketForm({
   const [selectedProducts, setSelectedProducts] = useState<PegolottiStoreProduct[]>([])
   const [reload, setReload] = useState(0)
   const [remoteChange, setRemoteChange] = useState(false)
+  const [resized, setResized] = useState(0)
   const working = busy || filling || saveState === 'saving'
   const prepareAgent = api.preparePurchasingAssistant
 
@@ -237,12 +238,9 @@ function BasketForm({
     [api, dirty, draftChange, profileId, quiet, receiptTarget, working]
   )
 
-  const idle = ready && !failed && !result && !dirty && !receipt && !draftChange && !working
-  useBasketDiagnosisOnOpen(
-    `${revision}:${reload}`,
-    idle && needs.length > 0,
-    () => void calculate()
-  )
+  const open = ready && !failed && !result && !receipt && !draftChange && !working
+  const wanted = needs.length > 0 && (!dirty || resized > 0)
+  useBasketDiagnosisOnOpen(`${revision}:${reload}:${resized}`, open && wanted, calculate)
 
   const quote = result && 'suppliers' in result ? result : null
   const projection = result?.treasuryProjection
@@ -330,6 +328,10 @@ function BasketForm({
                     edit()
                   }}
                   onFixed={quiet.settle}
+                  onResize={(productId, quantity) => {
+                    update(productId, { quantity: String(quantity), maximum: String(quantity) })
+                    setResized((count) => count + 1)
+                  }}
                 />
                 <section aria-labelledby="pegolotti-basket-dispatch" className="min-w-0 space-y-3">
                   <PegolottiBasketPriceSource

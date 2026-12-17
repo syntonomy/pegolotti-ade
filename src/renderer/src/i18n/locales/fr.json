@@ -26324,6 +26324,12 @@
       },
       "priceToRecheck": "Prix du relevé du jour, à recontrôler dans le panier du fournisseur",
       "vatToConfirm": "Prix HT · taux de TVA à confirmer",
+      "packOrder": {
+        "reason": "{{offer}} se vend par colis de {{pack}} : {{asked}} ne peut pas être commandé tel quel.",
+        "action_one": "Commander {{count}} colis · {{amount}}",
+        "action_other": "Commander {{count}} colis · {{amount}}",
+        "action_many": "Commander {{count}} colis · {{amount}}"
+      },
       "packFix": {
         "supplier": "Conditionnement fournisseur ·",
         "label": "Quantité par colis",
