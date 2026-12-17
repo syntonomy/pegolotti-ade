@@ -19,12 +19,10 @@ type Line = Cart['lines'][number]
 function SupplierCartLine({
   line,
   disabled,
-  pending,
   onChange
 }: {
   line: Line
   disabled: boolean
-  pending: boolean
   onChange: (quantity: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -57,7 +55,6 @@ function SupplierCartLine({
           minQuantity={line.minQuantity}
           quantityStep={line.quantityStep}
           disabled={disabled}
-          pending={pending}
           allowAdd={false}
           onChange={onChange}
         />
@@ -83,8 +80,8 @@ export function PegolottiSupplierCart({
   supplierName,
   cart,
   pending,
+  saving = false,
   checkingOut,
-  pendingLineId,
   error,
   onRefresh,
   onChange,
@@ -95,8 +92,8 @@ export function PegolottiSupplierCart({
   supplierName: string
   cart: Cart | null
   pending: boolean
+  saving?: boolean
   checkingOut: boolean
-  pendingLineId?: string
   error: string | null
   onRefresh: () => void
   onChange: (line: Line, quantity: number) => void
@@ -131,10 +128,10 @@ export function PegolottiSupplierCart({
             variant="ghost"
             size="icon-sm"
             aria-label={t('pegolotti.suppliers.b064074e5559', 'Refresh supplier cart')}
-            disabled={pending || checkingOut}
+            disabled={pending || saving || checkingOut}
             onClick={onRefresh}
           >
-            {pending && !pendingLineId ? <LoadingSpinner /> : <RefreshCw aria-hidden="true" />}
+            {pending ? <LoadingSpinner /> : <RefreshCw aria-hidden="true" />}
           </Button>
         </header>
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
@@ -150,7 +147,6 @@ export function PegolottiSupplierCart({
                   key={line.id}
                   line={line}
                   disabled={pending || checkingOut}
-                  pending={pending && pendingLineId === line.id}
                   onChange={(quantity) => onChange(line, quantity)}
                 />
               ))}
@@ -192,7 +188,7 @@ export function PegolottiSupplierCart({
             {checkoutAvailable ? (
               <PegolottiSupplierCheckoutButton
                 open={openCheckout}
-                disabled={pending || !cart.proof}
+                disabled={pending || saving || !cart.proof}
                 primary
                 reviewCart={cart.orderConditions?.some((condition) => condition.blocksCheckout)}
               />

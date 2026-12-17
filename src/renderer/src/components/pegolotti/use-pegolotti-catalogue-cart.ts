@@ -11,6 +11,13 @@ import type {
 } from '../../../../shared/pegolotti-catalogue'
 import { translate } from '@/i18n/i18n'
 import { usePegolottiSupplierConnection } from './use-pegolotti-supplier-connection'
+import {
+  followAddedCartLines,
+  showWantedCartQuantities,
+  wantedCartQuantityKey,
+  type PegolottiWantedCartQuantities,
+  type PegolottiWantedCartQuantity
+} from './pegolotti-cart-wanted-quantities'
 
 type Api = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -32,7 +39,9 @@ export function usePegolottiCatalogueCart(
   const [cart, setCart] = useState<PegolottiSupplierCart | null>(null)
   const [pending, setPending] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
-  const [target, setTarget] = useState<PegolottiCatalogueCartQuantity>()
+  const [saving, setSaving] = useState(false)
+  const [wants, setWants] = useState<PegolottiWantedCartQuantities>(new Map())
+  const wanted = useRef(new Map<string, PegolottiWantedCartQuantity>())
   const [error, setError] = useState<string | null>(null)
   const snapshot = useRef<PegolottiSupplierCart | null>(null)
   const busy = useRef(false)
@@ -42,23 +51,19 @@ export function usePegolottiCatalogueCart(
   const profileSwitching = useAppStore((state) => state.orcaProfileSwitching)
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
 
-  const run = useCallback(
-    async (change?: PegolottiCatalogueCartQuantity) => {
-      if (
-        !enabled ||
-        !connectionActive.current ||
-        !mounted.current ||
-        busy.current ||
-        (change && !snapshot.current)
-      ) {
-        return
-      }
-      const { activeOrcaProfileId, orcaProfileSwitching } = useAppStore.getState()
-      if (orcaProfileSwitching || !activeOrcaProfileId || activeOrcaProfileId !== profileId) {
-        return
-      }
-      const request = generation.current
-      const isCurrent = () => {
+  const begin = useCallback(() => {
+    if (!enabled || !connectionActive.current || !mounted.current || busy.current) {
+      return null
+    }
+    const { activeOrcaProfileId, orcaProfileSwitching } = useAppStore.getState()
+    if (orcaProfileSwitching || !activeOrcaProfileId || activeOrcaProfileId !== profileId) {
+      return null
+    }
+    const request = generation.current
+    busy.current = true
+    return {
+      request,
+      isCurrent: () => {
         const current = useAppStore.getState()
         return (
           mounted.current &&
@@ -67,62 +72,124 @@ export function usePegolottiCatalogueCart(
           current.activeOrcaProfileId === activeOrcaProfileId
         )
       }
-      const scopeFingerprint = snapshot.current?.proof?.scopeFingerprint ?? undefined
-      busy.current = true
-      setPending(true)
-      setTarget(change)
-      setError(null)
-      await finishPegolottiAction(
-        async () => {
-          try {
-            const next = change
-              ? await api.setCatalogueCartQuantity(supplier, { ...change, scopeFingerprint })
-              : await api.readSupplierCart(supplier)
-            if (isCurrent()) {
-              snapshot.current = next
-              setCart(next)
-            }
-          } catch (failure) {
-            if (isCurrent()) {
-              snapshot.current = null
-              setCart(null)
-              const reason =
-                failure instanceof Error
-                  ? failure.message
-                      .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-                      .trim()
-                      .slice(0, 400)
-                  : ''
-              setError(
-                change
-                  ? 'La quantité n’a pas pu être vérifiée. Actualise le panier avant de réessayer.'
-                  : reason || 'Le panier n’a pas pu être lu. Actualise-le pour réessayer.'
-              )
-              if (change) {
-                toast.error(
-                  translate(
-                    'pegolotti.catalogue.ec50cf28081b',
-                    'The quantity could not be verified.'
-                  )
-                )
-              }
-            }
+    }
+  }, [enabled, mounted, profileId])
+
+  const run = useCallback(async () => {
+    const turn = begin()
+    if (!turn) {
+      return
+    }
+    setPending(true)
+    setError(null)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const next = await api.readSupplierCart(supplier)
+          if (turn.isCurrent()) {
+            snapshot.current = next
+            setCart(next)
           }
-        },
-        () => {
-          if (generation.current !== request) {
-            return
-          }
-          busy.current = false
-          if (mounted.current) {
-            setPending(false)
-            setTarget(undefined)
+        } catch (failure) {
+          if (turn.isCurrent()) {
+            snapshot.current = null
+            setCart(null)
+            setError(
+              portalReason(failure) || 'Le panier n’a pas pu être lu. Actualise-le pour réessayer.'
+            )
           }
         }
-      )
-    },
-    [api, enabled, mounted, supplier, profileId]
-  )
+      },
+      () => {
+        if (generation.current !== turn.request) {
+          return
+        }
+        busy.current = false
+        if (mounted.current) {
+          setPending(false)
+        }
+      }
+    )
+  }, [api, begin, mounted, supplier])
+
+  // The portal takes one change at a time: the latest quantity asked for each line is sent next.
+  const send = useCallback(async () => {
+    const turn = wanted.current.size ? begin() : null
+    if (!turn) {
+      return
+    }
+    let failed = false
+    setSaving(true)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          for (;;) {
+            const first = wanted.current.entries().next()
+            if (first.done) {
+              break
+            }
+            const [key, want] = first.value
+            const scopeFingerprint = snapshot.current?.proof?.scopeFingerprint ?? undefined
+            const next = await api.setCatalogueCartQuantity(supplier, {
+              ...want.change,
+              scopeFingerprint
+            })
+            if (!turn.isCurrent()) {
+              return
+            }
+            if (wanted.current.get(key) === want) {
+              wanted.current.delete(key)
+            }
+            followAddedCartLines(next, wanted.current)
+            snapshot.current = next
+            setCart(next)
+            setWants(new Map(wanted.current))
+          }
+        } catch (failure) {
+          if (turn.isCurrent()) {
+            failed = true
+            wanted.current.clear()
+            setWants(new Map())
+            toast.error(
+              portalReason(failure) ||
+                translate('pegolotti.catalogue.ec50cf28081b', 'The quantity could not be verified.')
+            )
+          }
+        }
+      },
+      () => {
+        if (generation.current !== turn.request) {
+          return
+        }
+        busy.current = false
+        if (mounted.current) {
+          setSaving(false)
+        }
+      }
+    )
+    if (failed) {
+      await run()
+    }
+  }, [api, begin, mounted, run, supplier])
+
+  function setQuantity(change: PegolottiCatalogueCartQuantity, name?: string): void {
+    const current = snapshot.current
+    if (!enabled || !current) {
+      return
+    }
+    const key = wantedCartQuantityKey(current, change)
+    const added = wanted.current.get(key)?.change.productId
+    // A line shown before the portal knows it is still addressed by its product.
+    wanted.current.set(key, {
+      change:
+        change.lineId !== undefined && added !== undefined
+          ? { productId: added, quantity: change.quantity }
+          : change,
+      name: name ?? wanted.current.get(key)?.name
+    })
+    setWants(new Map(wanted.current))
+    void send()
+  }
 
   useEffect(() => {
     generation.current += 1
@@ -132,7 +199,9 @@ export function usePegolottiCatalogueCart(
     setCart(null)
     setError(null)
     setPending(false)
-    setTarget(undefined)
+    setSaving(false)
+    wanted.current.clear()
+    setWants(new Map())
     setCheckingOut(false)
     if (enabled && !profileSwitching) {
       void run()
@@ -143,18 +212,16 @@ export function usePegolottiCatalogueCart(
     }
   }, [enabled, connection.connectionRevision, profileSwitching, run])
 
+  const shown = useMemo(() => cart && showWantedCartQuantities(cart, wants), [cart, wants])
   const linesByProduct = useMemo(() => {
     const linesByProduct = new Map<string, PegolottiSupplierCart['lines']>()
-    for (const line of cart?.lines ?? []) {
+    for (const line of shown?.lines ?? []) {
       const lines = linesByProduct.get(line.productId) ?? []
       lines.push(line)
       linesByProduct.set(line.productId, lines)
     }
     return linesByProduct
-  }, [cart])
-  const pendingLineId =
-    target?.lineId ??
-    (target?.productId ? linesByProduct.get(target.productId)?.[0]?.id : undefined)
+  }, [shown])
 
   async function openCheckout(): Promise<PegolottiSupplierCheckoutResult> {
     const { activeOrcaProfileId, orcaProfileSwitching } = useAppStore.getState()
@@ -199,15 +266,15 @@ export function usePegolottiCatalogueCart(
   return {
     enabled,
     connectionStatus: connection.status,
-    cart,
+    cart: shown,
     pending,
+    saving,
     checkingOut,
-    pendingLineId,
     error,
     onRefresh: () => void run(),
     openCheckout,
-    onSetQuantity: (change: PegolottiCatalogueCartQuantity) => void run(change),
-    forProduct(productId: string) {
+    onSetQuantity: (change: PegolottiCatalogueCartQuantity) => setQuantity(change),
+    forProduct(productId: string, name?: string) {
       const lines = linesByProduct.get(productId) ?? []
       return {
         quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
@@ -218,10 +285,18 @@ export function usePegolottiCatalogueCart(
           checkingOut ||
           profileSwitching ||
           lines.length > 1 ||
-          lines.some((line) => line.variantKey !== undefined && line.variantKey !== productId),
-        pending: target?.productId === productId || lines.some((line) => line.id === pendingLineId),
-        onSetQuantity: (quantity: number) => void run({ productId, quantity })
+          lines.some((line) => line.variantKey != null && line.variantKey !== productId),
+        onSetQuantity: (quantity: number) => setQuantity({ productId, quantity }, name)
       }
     }
   }
+}
+
+function portalReason(failure: unknown): string {
+  return failure instanceof Error
+    ? failure.message
+        .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+        .trim()
+        .slice(0, 400)
+    : ''
 }
