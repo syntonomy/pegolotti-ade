@@ -46,6 +46,22 @@ export function catalogueStorePackQuantity(
     : null
 }
 
+/** A pack size read from the listing's title, offered for the owner to confirm and never applied. */
+export function suggestedStorePackQuantity(
+  offer: PegolottiCatalogueProduct,
+  unit: PegolottiStoreUnit
+): number | null {
+  const stated = catalogueStorePackQuantity(offer, unit)
+  const title = purchasePackSize(packagingEvidence(offer.name))
+  if (stated || title.unit !== unit || title.amount === null) {
+    return stated
+  }
+  const lots = offer.identity?.containedUnits
+  return lots && lots !== title.pieces
+    ? Math.round(title.amount * lots * 1_000_000) / 1_000_000
+    : title.amount
+}
+
 export function restaurantPurchasePacks(
   line: PegolottiOrderLine,
   offer: PegolottiCatalogueProduct | null

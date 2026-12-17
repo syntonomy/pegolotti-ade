@@ -9,6 +9,7 @@ import { isSameStoreOfferPackaging } from '../../shared/pegolotti-store-offer-pa
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import type { SupplierDispatchOffer } from './supplier-adapter'
 import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
+import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
 
 export function resolveCurrentDeclarativeOffer(
   origin: string,
@@ -62,7 +63,12 @@ export function resolveCurrentDeclarativeOffer(
     vatRate: vatRate ?? product.vatRate ?? null,
     fulfillment: offer.fulfillment ?? product.fulfillment ?? null,
     stockPacks: stock.stockPacks,
-    availableOn: availableOn ?? null,
+    // A portal that sells the listing without dating it has it on offer today.
+    availableOn:
+      availableOn ??
+      (stock.availability === 'available' && stock.stockPacks
+        ? gptDispatchCivilDate(new Date())
+        : null),
     deliveryOn: deliveryOn ?? null,
     validThrough: validThrough ?? null,
     ...(offer.purchaseModeUnconfirmed && { purchaseModeUnconfirmed: true })

@@ -33,10 +33,16 @@ import {
 
 import type { BasketNeedDraft } from './PegolottiBasketNeedRow'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
+import {
+  useBasketDiagnosisOnOpen,
+  useBasketQuietCalculation,
+  useShownBasketRevision
+} from './use-basket-quiet-calculation'
 import { PegolottiPage, PegolottiPageContent } from './PegolottiPageHeader'
 
 import {
   presentBasketNeed,
+  basketBlockerQuestion,
   readBasketPlannerDraft,
   saveBasketNeed
 } from './pegolotti-basket-planner-draft'
@@ -84,8 +90,11 @@ function BasketForm({
   const [selectedProducts, setSelectedProducts] = useState<PegolottiStoreProduct[]>([])
   const [reload, setReload] = useState(0)
   const [remoteChange, setRemoteChange] = useState(false)
+  const [resized, setResized] = useState(0)
   const working = busy || filling || saveState === 'saving'
   const prepareAgent = api.preparePurchasingAssistant
+
+  const shownRevision = useShownBasketRevision(revision)
 
   useEffect(() => {
     let active = true
@@ -100,7 +109,10 @@ function BasketForm({
           setReferenceSelection(draft.reference)
           setResume(draft.resume)
           setReceipt(draft.receipt)
-          setResult(draft.result)
+          // A reading of the same draft keeps what is on screen instead of emptying it.
+          setResult(
+            (shown) => draft.result ?? (draft.revision === shownRevision.current ? shown : null)
+          )
           setFulfillments(pegolottiResultFulfillments(draft.result))
           setReady(true)
           setFailed(false)
@@ -115,22 +127,7 @@ function BasketForm({
     return () => {
       active = false
     }
-  }, [api, profileId, receiptTarget, draftChange, reload])
-
-  useEffect(
-    () =>
-      api.onBasketDraftChange?.((id) => {
-        if (id !== profileId || working) {
-          return
-        }
-        if (dirty || receiptTarget || draftChange) {
-          setRemoteChange(true)
-        } else {
-          setReload((value) => value + 1)
-        }
-      }),
-    [api, dirty, draftChange, profileId, receiptTarget, working]
-  )
+  }, [api, profileId, receiptTarget, draftChange, reload, shownRevision])
 
   function edit(): void {
     setDirty(true)
@@ -179,11 +176,7 @@ function BasketForm({
     }
   }
 
-  async function submit(event: FormEvent): Promise<void> {
-    event.preventDefault()
-    if (working || proposal === 'review') {
-      return
-    }
+  async function calculate(): Promise<void> {
     setBusy(true)
     setFailed(false)
     setReceipt(undefined)
@@ -210,6 +203,45 @@ function BasketForm({
     )
   }
 
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault()
+    if (!working && proposal !== 'review') {
+      await calculate()
+    }
+  }
+
+  // A settled line leaves at once; the allocation is worked out again behind the screen.
+  const quiet = useBasketQuietCalculation(
+    async () => {
+      const saved = await persist()
+      return api.calculateBasket(saved.draft, {
+        profileId,
+        expectedRevision: saved.revision,
+        fulfillments
+      })
+    },
+    setResult,
+    () => setFailed(true)
+  )
+  useEffect(
+    () =>
+      api.onBasketDraftChange?.((id) => {
+        if (id !== profileId || working || quiet.isRunning()) {
+          return
+        }
+        if (dirty || receiptTarget || draftChange) {
+          setRemoteChange(true)
+        } else {
+          setReload((value) => value + 1)
+        }
+      }),
+    [api, dirty, draftChange, profileId, quiet, receiptTarget, working]
+  )
+
+  const open = ready && !failed && !result && !receipt && !draftChange && !working
+  const wanted = needs.length > 0 && (!dirty || resized > 0)
+  useBasketDiagnosisOnOpen(`${revision}:${reload}:${resized}`, open && wanted, calculate)
+
   const quote = result && 'suppliers' in result ? result : null
   const projection = result?.treasuryProjection
   const restored = resume && resume.result === quote ? resume : undefined
@@ -225,17 +257,7 @@ function BasketForm({
         name="Expliquer avec l’Agent Achats"
         onOpened={onOpenChat}
         prepare={prepareAgent}
-        draft={{
-          text: 'Peux-tu m’expliquer ce qui bloque ma préparation et m’aider à le résoudre ?',
-          context: [
-            'Lis le brouillon enregistré avec lire_preparation_commande. Explique les points à résoudre en français et propose les actions adaptées.',
-            result?.engine?.issues?.length &&
-              `Diagnostic de la révision ${revision} : ${JSON.stringify(result.engine.issues.slice(0, 12))}`
-          ]
-            .filter(Boolean)
-            .join('\n')
-            .slice(0, 8_000)
-        }}
+        draft={basketBlockerQuestion(revision, result)}
       />
     ) : undefined
 
@@ -304,6 +326,11 @@ function BasketForm({
                       current.filter(({ productId }) => productId !== removedProductId)
                     )
                     edit()
+                  }}
+                  onFixed={quiet.settle}
+                  onResize={(productId, quantity) => {
+                    update(productId, { quantity: String(quantity), maximum: String(quantity) })
+                    setResized((count) => count + 1)
                   }}
                 />
                 <section aria-labelledby="pegolotti-basket-dispatch" className="min-w-0 space-y-3">

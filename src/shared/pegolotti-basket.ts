@@ -142,6 +142,8 @@ export type PegolottiBasketIssue = {
   supplierProductId?: string
   offerName?: string
   cause?: PegolottiBasketReferenceBlocker
+  /** What the catalogue states for a pack size the owner must confirm, so it is settled in place. */
+  packaging?: { supplierText?: string; suggestedQuantity?: number }
   /** The connector could not read this fact from the supplier: the owner has nothing to settle. */
   connectorLimit?: true
 }

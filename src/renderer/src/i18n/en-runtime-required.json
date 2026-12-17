@@ -2824,8 +2824,12 @@
       "issueSummary": {
         "blocked_one": "No basket yet: {{count}} item is blocked.",
         "blocked_other": "No basket yet: {{count}} items are blocked.",
-        "store_one": "{{count}} item has a reference or pack size to settle in My store: use “Open in My store” under it.",
-        "store_other": "{{count}} items have a reference or pack size to settle in My store: use “Open in My store” under each item."
+        "store_one": "{{count}} item has a reference or pack size to settle: the action is under it.",
+        "store_other": "{{count}} items have a reference or pack size to settle: the action is under each item."
+      },
+      "packOrder": {
+        "action_one": "Order {{count}} pack · {{amount}}",
+        "action_other": "Order {{count}} packs · {{amount}}"
       }
     },
     "products": {

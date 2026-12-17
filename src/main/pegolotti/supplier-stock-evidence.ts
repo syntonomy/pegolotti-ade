@@ -50,8 +50,9 @@ export function resolveSupplierStockEvidence(
   const withoutStock = quantity != null && quantity <= 0
   const orderAllowed = evidence?.orderAllowed
   const backordersAllowed = evidence?.outOfStockOrderAllowed
+  // A portal that takes orders without stock sells the listing; its cart settles the delivery.
   if (withoutStock && orderAllowed === true && backordersAllowed === true) {
-    return { availability: 'unknown', stockPacks: null }
+    return { availability: 'available', stockPacks: PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY }
   }
   if (orderAllowed === false || (withoutStock && backordersAllowed === false)) {
     return { availability: 'unavailable', stockPacks: 0 }

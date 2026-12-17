@@ -31396,6 +31396,18 @@
       },
       "priceToRecheck": "Price from today's catalogue reading, to recheck in the supplier's cart",
       "vatToConfirm": "Price excl. VAT · VAT rate to confirm",
+      "packOrder": {
+        "reason": "{{offer}} is sold by packs of {{pack}}: {{asked}} cannot be ordered as it is.",
+        "action_one": "Order {{count}} pack · {{amount}}",
+        "action_other": "Order {{count}} packs · {{amount}}"
+      },
+      "packFix": {
+        "supplier": "Supplier packaging ·",
+        "label": "Quantity per pack",
+        "confirm": "Confirm",
+        "failed": "The pack size could not be saved.",
+        "gone": "This reference is no longer linked to the item."
+      },
       "issueAction": {
         "refreshCatalogue": "Refresh the catalogue",
         "openItem": "Open in My store",
@@ -31410,8 +31422,8 @@
       "issueSummary": {
         "blocked_one": "No basket yet: {{count}} item is blocked.",
         "blocked_other": "No basket yet: {{count}} items are blocked.",
-        "store_one": "{{count}} item has a reference or pack size to settle in My store: use “Open in My store” under it.",
-        "store_other": "{{count}} items have a reference or pack size to settle in My store: use “Open in My store” under each item.",
+        "store_one": "{{count}} item has a reference or pack size to settle: the action is under it.",
+        "store_other": "{{count}} items have a reference or pack size to settle: the action is under each item.",
         "unread": "References not read today from {{suppliers}}: refresh their catalogue, then calculate again.",
         "other": "Read the reason under each item in the list, then calculate again."
       },

@@ -26324,6 +26324,19 @@
       },
       "priceToRecheck": "Prix du relevé du jour, à recontrôler dans le panier du fournisseur",
       "vatToConfirm": "Prix HT · taux de TVA à confirmer",
+      "packOrder": {
+        "reason": "{{offer}} se vend par colis de {{pack}} : {{asked}} ne peut pas être commandé tel quel.",
+        "action_one": "Commander {{count}} colis · {{amount}}",
+        "action_other": "Commander {{count}} colis · {{amount}}",
+        "action_many": "Commander {{count}} colis · {{amount}}"
+      },
+      "packFix": {
+        "supplier": "Conditionnement fournisseur ·",
+        "label": "Quantité par colis",
+        "confirm": "Confirmer",
+        "failed": "Le conditionnement n’a pas pu être enregistré.",
+        "gone": "Cette référence n’est plus liée à l’article."
+      },
       "issueAction": {
         "refreshCatalogue": "Actualiser le catalogue",
         "openItem": "Ouvrir dans Mon magasin",
@@ -26340,9 +26353,9 @@
         "blocked_one": "Aucun panier calculé : {{count}} article est bloqué.",
         "blocked_other": "Aucun panier calculé : {{count}} articles sont bloqués.",
         "blocked_many": "Aucun panier calculé : {{count}} articles sont bloqués.",
-        "store_one": "{{count}} article a une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous cet article.",
-        "store_other": "{{count}} articles ont une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous chaque article.",
-        "store_many": "{{count}} articles ont une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous chaque article.",
+        "store_one": "{{count}} article a une référence ou un conditionnement à régler : l’action est sous cet article.",
+        "store_other": "{{count}} articles ont une référence ou un conditionnement à régler : l’action est sous chaque article.",
+        "store_many": "{{count}} articles ont une référence ou un conditionnement à régler : l’action est sous chaque article.",
         "unread": "Références non relevées aujourd’hui chez {{suppliers}} : actualisez leur catalogue, puis relancez le calcul.",
         "other": "Consultez la raison sous chaque article de la liste, puis relancez le calcul."
       },

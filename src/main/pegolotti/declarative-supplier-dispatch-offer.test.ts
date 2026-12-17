@@ -284,10 +284,10 @@ it('accepts a signed stock count and permission flags from a declared JSON attri
   const account = await adapter.verifyAccount!()
   await expect(adapter.readDispatchOffer!(account, saved)).resolves.toMatchObject({
     product: {
-      availability: 'unknown',
+      availability: 'available',
       stockEvidence: { reportedQuantity: -1386, orderAllowed: true, outOfStockOrderAllowed: true }
     },
-    stockPacks: null
+    stockPacks: 100_000
   })
 })
 

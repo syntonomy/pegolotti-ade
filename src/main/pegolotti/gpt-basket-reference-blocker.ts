@@ -25,14 +25,14 @@ export function storeLinkBlocker(link: PegolottiStoreOfferLink): ReferenceBlocke
     return {
       kind: 'reference',
       cause: 'packaging-changed',
-      message: 'Le conditionnement a changé dans le catalogue : confirmez-le dans Mon magasin.'
+      message: 'Le conditionnement a changé dans le catalogue : confirmez la quantité par colis.'
     }
   }
   if (!link.quantityPerPack) {
     return {
       kind: 'reference',
       cause: 'pack-unknown',
-      message: 'Conditionnement inconnu : indiquez la quantité par colis dans Mon magasin.'
+      message: 'Conditionnement inconnu : indiquez la quantité par colis.'
     }
   }
   return null

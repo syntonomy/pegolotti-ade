@@ -191,15 +191,22 @@ export function sameDayCatalogueDispatchOffer(
     counted ? reported : null
   )
   const available = stock.availability === 'available'
+  // A listing priced both ways is read at the basis the owner chose, not the one it displays.
+  const bothBases = new Set(product.prices?.map((price) => price.fulfillment)).size > 1
+  const fulfillment = bothBases ? null : (product.fulfillment ?? null)
   return {
-    product,
+    product: {
+      ...product,
+      fulfillment,
+      ...(available && { availability: 'available' as const })
+    },
     vatRate: product.vatRate ?? null,
     // A listing that only says "available" bounds nothing; the supplier's cart checks the stock.
     stockPacks:
       available && stock.stockPacks === null
         ? PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
         : stock.stockPacks,
-    fulfillment: product.fulfillment ?? null,
+    fulfillment,
     availableOn: available ? asOf : null,
     deliveryOn: null,
     validThrough: null,
