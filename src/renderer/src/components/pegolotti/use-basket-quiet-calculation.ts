@@ -21,14 +21,39 @@ function withoutSettledBasketIssue(
     : result
 }
 
+type QuietCalculation = {
+  calculate: () => Promise<PegolottiBasketResult>
+  onResult: Dispatch<SetStateAction<PegolottiBasketResult | null>>
+  onFailure: () => void
+}
+type QuietState = { running: boolean; again: boolean }
+
+async function runQuietCalculation(
+  state: { current: QuietState },
+  latest: { current: QuietCalculation }
+): Promise<void> {
+  state.current.running = true
+  try {
+    let result = await latest.current.calculate()
+    while (state.current.again) {
+      state.current.again = false
+      result = await latest.current.calculate()
+    }
+    latest.current.onResult(result)
+  } catch {
+    latest.current.onFailure()
+  }
+  state.current = { running: false, again: false }
+}
+
 /** Works the allocation out again behind the screen; settling more lines meanwhile runs it once more. */
 export function useBasketQuietCalculation(
-  calculate: () => Promise<PegolottiBasketResult>,
-  onResult: Dispatch<SetStateAction<PegolottiBasketResult | null>>,
-  onFailure: () => void
+  calculate: QuietCalculation['calculate'],
+  onResult: QuietCalculation['onResult'],
+  onFailure: QuietCalculation['onFailure']
 ) {
-  const state = useRef({ running: false, again: false })
-  const latest = useRef({ calculate, onResult, onFailure })
+  const state = useRef<QuietState>({ running: false, again: false })
+  const latest = useRef<QuietCalculation>({ calculate, onResult, onFailure })
   useEffect(() => {
     latest.current = { calculate, onResult, onFailure }
   })
@@ -42,18 +67,7 @@ export function useBasketQuietCalculation(
         state.current.again = true
         return
       }
-      state.current.running = true
-      const round = (): Promise<void> => {
-        state.current.again = false
-        return latest.current
-          .calculate()
-          .then((next) => (state.current.again ? round() : latest.current.onResult(next)))
-      }
-      void round()
-        .catch(() => latest.current.onFailure())
-        .then(() => {
-          state.current.running = false
-        })
+      void runQuietCalculation(state, latest)
     }
   }))
   return quiet
