@@ -50,7 +50,7 @@ export class SupplierCarts {
   constructor(
     private readonly products: Pick<SupplierCatalogueProducts, 'product'>,
     private readonly adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
-    private readonly account: (supplier: SupplierAdapter, fresh?: boolean) => Promise<string>,
+    private readonly account: (supplier: SupplierAdapter) => Promise<string>,
     private readonly portalWaits?: (supplierId: PegolottiLiveSupplierId) => SupplierPortalWaitStore,
     private readonly report?: PegolottiLogReporter,
     private readonly collectionRunning?: (supplierId: PegolottiLiveSupplierId) => boolean
@@ -306,7 +306,6 @@ export class SupplierCarts {
       products: this.products,
       adapter: this.adapter,
       account: this.account,
-      confirmAccount: (supplier: SupplierAdapter) => this.account(supplier, true),
       before,
       report: this.report
     }

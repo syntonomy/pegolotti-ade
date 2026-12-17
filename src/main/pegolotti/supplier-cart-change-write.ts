@@ -21,6 +21,7 @@ import {
 } from './supplier-cart-expectation'
 import { withSupplierCartFailure } from './supplier-cart-failure'
 import { SupplierCartRefusedError } from './supplier-cart-refusal'
+import { endSupplierCartOperationPages } from './supplier-cart-operation-reads'
 
 export async function readSupplierCartChangeEvidence(
   profileId: string,
@@ -64,8 +65,6 @@ export async function writeSupplierCartChange(
       Partial<Pick<SupplierCatalogueProducts, 'recordQuantityObservation'>>
     adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter
     account: (supplier: SupplierAdapter) => Promise<string>
-    // Asks the portal again, where account may answer from this operation's earlier check.
-    confirmAccount?: (supplier: SupplierAdapter) => Promise<string>
     // The cart this operation has just read; the adapter reads it again before it writes.
     before?: PegolottiSupplierCart
     report?: PegolottiLogReporter
@@ -106,13 +105,10 @@ export async function writeSupplierCartChange(
   }
   const authorizeWrite = async () => {
     current()
-    if (source.confirmAccount && (await source.confirmAccount(supplier)) !== account) {
-      throw new Error('Le compte fournisseur a changé. Relis le panier.')
-    }
+    endSupplierCartOperationPages()
     if (!authorization) {
       return
     }
-    current()
     const latest =
       'productId' in change ? await source.products.product(supplierId, change.productId) : null
     if (

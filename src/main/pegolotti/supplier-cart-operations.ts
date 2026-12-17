@@ -8,7 +8,7 @@ import {
   projectSupplierCartRead,
   readSupplierCartEvidence
 } from './supplier-cart-intents'
-import { withSupplierCartAccountCheck } from './supplier-cart-account-check'
+import { withSupplierCartOperationReads } from './supplier-cart-operation-reads'
 
 export async function openVerifiedSupplierCheckout(
   { profileId, supplierId, proof }: PegolottiSupplierCheckoutInput,
@@ -66,7 +66,7 @@ export async function withSupplierCartOperation<T>(
   }
   changing.add(supplierId)
   try {
-    return await withSupplierCartAccountCheck(action)
+    return await withSupplierCartOperationReads(action)
   } finally {
     changing.delete(supplierId)
   }
