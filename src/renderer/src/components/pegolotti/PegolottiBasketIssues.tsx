@@ -105,7 +105,7 @@ export function PegolottiBasketIssueList({
   issues: readonly Issue[]
   profileId?: string
   unit?: PegolottiStoreUnit
-  onFixed?: () => void
+  onFixed?: (productId: string, supplierProductId: string) => void
 }) {
   const t = useTranslate()
   if (!issues.length) {

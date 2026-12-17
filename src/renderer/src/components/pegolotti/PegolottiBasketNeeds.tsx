@@ -32,7 +32,7 @@ export function PegolottiBasketNeeds({
   onSelect: (product: PegolottiStoreProduct, quantity?: number) => void
   onUpdate: (productId: string, patch: Partial<BasketNeedDraft>) => void
   onRemove: (productId: string) => void
-  onFixed?: () => void
+  onFixed?: (productId: string, supplierProductId: string) => void
 }) {
   const t = useTranslate()
   return (

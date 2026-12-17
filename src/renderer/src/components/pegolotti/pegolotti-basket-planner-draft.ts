@@ -1,4 +1,7 @@
-import type { PegolottiBasketNeed } from '../../../../shared/pegolotti-basket'
+import type {
+  PegolottiBasketNeed,
+  PegolottiBasketResult
+} from '../../../../shared/pegolotti-basket'
 import type { PegolottiBasketDraftState } from '../../../../shared/pegolotti-basket-carts'
 import {
   pegolottiBasketReferenceSelectionSchema,
@@ -122,5 +125,20 @@ export async function readBasketPlannerDraft(
       : receipt?.status === 'matched'
         ? receipt.receipt.result
         : (draft.cartResume?.result ?? null)
+  }
+}
+
+/** What the purchasing assistant is asked when the owner wants a blocked preparation explained. */
+export function basketBlockerQuestion(revision: string, result: PegolottiBasketResult | null) {
+  return {
+    text: 'Peux-tu m’expliquer ce qui bloque ma préparation et m’aider à le résoudre ?',
+    context: [
+      'Lis le brouillon enregistré avec lire_preparation_commande. Explique les points à résoudre en français et propose les actions adaptées.',
+      result?.engine?.issues?.length &&
+        `Diagnostic de la révision ${revision} : ${JSON.stringify(result.engine.issues.slice(0, 12))}`
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 8_000)
   }
 }

@@ -20,7 +20,7 @@ export function PegolottiBasketPackFix({
 }: {
   issue: PegolottiBasketIssue
   unit: PegolottiStoreUnit
-  onFixed: () => void
+  onFixed: (productId: string, supplierProductId: string) => void
 }) {
   const t = useTranslate()
   const id = useId()
@@ -71,7 +71,7 @@ export function PegolottiBasketPackFix({
             quantityPerPack: quantity,
             ...(link.usageComment && { usageComment: link.usageComment })
           })
-          onFixed()
+          onFixed(productId, supplierProductId)
         } catch (failure) {
           setError(
             portalReason(failure) ||
