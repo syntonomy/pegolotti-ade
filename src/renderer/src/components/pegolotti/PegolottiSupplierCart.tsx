@@ -146,7 +146,7 @@ export function PegolottiSupplierCart({
                 <SupplierCartLine
                   key={line.id}
                   line={line}
-                  disabled={pending || checkingOut}
+                  disabled={checkingOut}
                   onChange={(quantity) => onChange(line, quantity)}
                 />
               ))}

@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/pegolotti-catalogue'
 import { translate } from '@/i18n/i18n'
 import { usePegolottiSupplierConnection } from './use-pegolotti-supplier-connection'
+import { lastCarts, portalReason, reachPortal } from './pegolotti-supplier-portal-reach'
 import {
   followAddedCartLines,
   showWantedCartQuantities,
@@ -50,6 +51,16 @@ export function usePegolottiCatalogueCart(
   const mounted = useMountedRef()
   const profileSwitching = useAppStore((state) => state.orcaProfileSwitching)
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
+  const cacheKey = `${profileId}:${supplier}:${connection.connectionRevision}`
+  const sendWanted = useRef<() => void>(() => {})
+  const keep = useCallback(
+    (next: PegolottiSupplierCart) => {
+      lastCarts.set(cacheKey, next)
+      snapshot.current = next
+      setCart(next)
+    },
+    [cacheKey]
+  )
 
   const begin = useCallback(() => {
     if (!enabled || !connectionActive.current || !mounted.current || busy.current) {
@@ -85,15 +96,12 @@ export function usePegolottiCatalogueCart(
     await finishPegolottiAction(
       async () => {
         try {
-          const next = await api.readSupplierCart(supplier)
+          const next = await reachPortal(() => api.readSupplierCart(supplier), turn.isCurrent)
           if (turn.isCurrent()) {
-            snapshot.current = next
-            setCart(next)
+            keep(next)
           }
         } catch (failure) {
           if (turn.isCurrent()) {
-            snapshot.current = null
-            setCart(null)
             setError(
               portalReason(failure) || 'Le panier n’a pas pu être lu. Actualise-le pour réessayer.'
             )
@@ -107,10 +115,11 @@ export function usePegolottiCatalogueCart(
         busy.current = false
         if (mounted.current) {
           setPending(false)
+          sendWanted.current()
         }
       }
     )
-  }, [api, begin, mounted, supplier])
+  }, [api, begin, keep, mounted, supplier])
 
   // The portal takes one change at a time: the latest quantity asked for each line is sent next.
   const send = useCallback(async () => {
@@ -130,10 +139,10 @@ export function usePegolottiCatalogueCart(
             }
             const [key, want] = first.value
             const scopeFingerprint = snapshot.current?.proof?.scopeFingerprint ?? undefined
-            const next = await api.setCatalogueCartQuantity(supplier, {
-              ...want.change,
-              scopeFingerprint
-            })
+            const next = await reachPortal(
+              () => api.setCatalogueCartQuantity(supplier, { ...want.change, scopeFingerprint }),
+              turn.isCurrent
+            )
             if (!turn.isCurrent()) {
               return
             }
@@ -141,8 +150,7 @@ export function usePegolottiCatalogueCart(
               wanted.current.delete(key)
             }
             followAddedCartLines(next, wanted.current)
-            snapshot.current = next
-            setCart(next)
+            keep(next)
             setWants(new Map(wanted.current))
           }
         } catch (failure) {
@@ -170,7 +178,10 @@ export function usePegolottiCatalogueCart(
     if (failed) {
       await run()
     }
-  }, [api, begin, mounted, run, supplier])
+  }, [api, begin, keep, mounted, run, supplier])
+  useEffect(() => {
+    sendWanted.current = () => void send()
+  }, [send])
 
   function setQuantity(change: PegolottiCatalogueCartQuantity, name?: string): void {
     const current = snapshot.current
@@ -195,8 +206,8 @@ export function usePegolottiCatalogueCart(
     generation.current += 1
     connectionActive.current = enabled && !profileSwitching
     busy.current = false
-    snapshot.current = null
-    setCart(null)
+    snapshot.current = (enabled && lastCarts.get(cacheKey)) || null
+    setCart(snapshot.current)
     setError(null)
     setPending(false)
     setSaving(false)
@@ -210,7 +221,7 @@ export function usePegolottiCatalogueCart(
       generation.current += 1
       connectionActive.current = false
     }
-  }, [enabled, connection.connectionRevision, profileSwitching, run])
+  }, [enabled, cacheKey, profileSwitching, run])
 
   const shown = useMemo(() => cart && showWantedCartQuantities(cart, wants), [cart, wants])
   const linesByProduct = useMemo(() => {
@@ -281,7 +292,6 @@ export function usePegolottiCatalogueCart(
         disabled:
           !enabled ||
           !cart ||
-          pending ||
           checkingOut ||
           profileSwitching ||
           lines.length > 1 ||
@@ -290,13 +300,4 @@ export function usePegolottiCatalogueCart(
       }
     }
   }
-}
-
-function portalReason(failure: unknown): string {
-  return failure instanceof Error
-    ? failure.message
-        .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-        .trim()
-        .slice(0, 400)
-    : ''
 }
