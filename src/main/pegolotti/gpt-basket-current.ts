@@ -96,6 +96,7 @@ export async function planPegolottiBasketFromCurrentEvidence(
   const items: GptDispatchData['scenario']['items'] = []
   const products: PegolottiStoreProduct[] = []
   const needProducts: Parameters<typeof projectStoreLinksV6>[1]['needProducts'] = []
+  const covered: PegolottiBasketInput['needs'][number][] = []
   const references: Parameters<typeof projectStoreLinksV6>[1]['references'] = []
   const blockers: string[] = []
   let hasUnverifiedOffers = false
@@ -235,6 +236,10 @@ export async function planPegolottiBasketFromCurrentEvidence(
       maxSurplus: Math.max(need.maximumQuantity - need.quantity, wholePacks),
       ...(lockedOffer && { lockedOffer })
     })
+    covered.push({
+      ...need,
+      maximumQuantity: Math.max(need.maximumQuantity, need.quantity + wholePacks)
+    })
     products.push(product)
     needProducts.push({ needId: product.id, productId: product.id })
   }
@@ -266,11 +271,11 @@ export async function planPegolottiBasketFromCurrentEvidence(
 
   const snapshot = {
     data: evidence.data,
-    settings: applyGptBasketQuantityLimits(evidence.settings, input.needs),
+    settings: applyGptBasketQuantityLimits(evidence.settings, covered),
     search
   }
   const result = runGptDispatch(snapshot)
-  const exceeded = basketNeedsOverMaximum(input.needs, result.selected?.lines ?? [])
+  const exceeded = basketNeedsOverMaximum(covered, result.selected?.lines ?? [])
   if (exceeded.length) {
     const message = 'Le nombre de colis dépasse la quantité maximale de la préparation.'
     for (const productId of exceeded) {
